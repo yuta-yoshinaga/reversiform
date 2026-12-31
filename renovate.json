@@ -32,9 +32,9 @@
       "groupSlug": "non-major"
     },
     {
-      "description": "This workflow runs only when a PR to master closes, so no PR check tries it",
+      "description": "This workflow runs only on a push to master, so no PR check tries it",
       "matchFileNames": [
-        ".github/workflows/deploy.yml"
+        ".github/workflows/release-tag.yml"
       ],
       "groupName": "release actions",
       "groupSlug": "release-actions"
