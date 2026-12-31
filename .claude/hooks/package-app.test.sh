@@ -34,12 +34,14 @@ app; refused 'a version with a prefix' v1.2.3
 python3 -I - "$ROOT/.github/workflows/release-tag.yml" <<'P' || fail 'release-tag.yml'
 import re, sys
 s = open(sys.argv[1]).read()
-order = [s.index(x) for x in ('build-app.ps1', 'smoke-app.ps1', 'upload-artifact@', 'download-artifact@', 'github-tag-action@', 'package-app.sh', 'release-action@')]
+order = [s.index(x) for x in ('github-tag-action@', 'build-app.ps1', 'smoke-app.ps1', 'upload-artifact@', 'download-artifact@', 'package-app.sh', 'release-action@')]
 assert order == sorted(order), order
 assert re.search(r'dry_run: true', s), 'the tag action must only compute the version'
 assert re.search(r'artifactErrorsFailBuild: true', s)
 assert re.search(r'commit: \$\{\{ github\.sha \}\}', s)
 assert s.count('contents: write') == 1
-assert re.search(r'needs: build', s)
+assert re.search(r'needs: version', s)
+assert re.search(r'needs: \[version, build\]', s)
+assert re.search(r'immutableCreate: true', s)
 P
 echo 'ok package-app'
