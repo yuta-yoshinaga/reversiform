@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <!-- 配布物は ReversiForm.csproj から作る。これは検査専用 -->
+  <PropertyGroup>
+    <TargetFramework>net461</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>ReversiForm</RootNamespace>
+    <AssemblyName>ReversiForm</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <LangVersion>7.3</LangVersion>
+    <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
+    <ApplicationIcon>../../ReversiForm/favicon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Newer versions of System.Resources.Extensions reject net461. -->
+    <PackageReference Include="System.Resources.Extensions" Version="4.7.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../ReversiForm/**/*.cs" Exclude="../../ReversiForm/**/obj/**/*.cs;../../ReversiForm/**/bin/**/*.cs" />
+    <EmbeddedResource Include="../../ReversiForm/*.resx" />
+    <EmbeddedResource Include="../../ReversiForm/Properties/Resources.resx" />
+  </ItemGroup>
+</Project>
