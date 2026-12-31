@@ -55,6 +55,9 @@ jobs:
       - name: Start the app
         shell: pwsh
         run: ./scripts/smoke-app.ps1 artifacts/app/ReversiForm.exe -Screenshot artifacts/screen/main.png
+      - name: Play in the windows
+        shell: powershell
+        run: ./scripts/try-forms.ps1 -Exe artifacts/app/ReversiForm.exe -OutDir artifacts/screen
       - name: Check that the start test can fail
         shell: pwsh
         run: |

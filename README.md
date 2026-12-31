@@ -4,11 +4,36 @@
 ## Description
 リバーシのアルゴリズムをC#で実装したプロジェクトです。
 
+## Features
+- 黒と白の 2 色で対戦します。CPU との対戦と、2 人での対戦ができます
+- CPU の強さは 4 段階です。「やや強い」と「強い」は相手の返し手を先読みし、終盤は最後まで読み切ります
+- 盤の大きさ (6×6 から 20×20)、コマと盤の色、画面のテーマを選べます
+- 待った (`UNDO`)、棋譜、最後に置いたコマの印があります
+- CPU との戦績を強さごとに数えます。待ったを使った対局は数えません
+- 途中で閉じても、次に起動したときに続きから始められます
+
+### キーボード操作
+| キー | 動作 |
+| --- | --- |
+| 矢印キー | マスを選ぶ |
+| Enter、Space | 選んだマスに置く |
+| Esc | マスの選択をやめる |
+| Ctrl+Z | 待った |
+| F2 | 新しい対局 |
+
 ## Usage
 ### Download
-[Releases](https://github.com/yuta-yoshinaga/reversiform/releases) から `ReversiForm-Setup-X.Y.Z.exe` または zip を選べます。インストーラーは管理者権限なしで自分のユーザーだけにインストールされ、アプリ一覧から削除できます。削除後も設定は残ります。zip は展開して `ReversiForm.exe` を実行してください。Windows と .NET Framework 4.6.1 以降が必要です。署名がないため SmartScreen の警告が出たら、「詳細情報」→「実行」を選んでください。`.sha256` ファイルでダウンロードしたファイルを確認できます。
+[Releases](https://github.com/yuta-yoshinaga/reversiform/releases) から、次のどちらかをダウンロードしてください。Windows と .NET Framework 4.6.1 以降が必要です。
 
-### Install
+- **インストーラー** (`ReversiForm-Setup-X.Y.Z.exe`): 管理者権限なしで、自分のユーザーだけにインストールします。アプリ一覧から削除できます
+- **zip** (`ReversiForm-X.Y.Z.zip`): インストールは不要です。展開して `ReversiForm.exe` を実行してください
+
+署名がないため SmartScreen の警告が出ることがあります。その場合は「詳細情報」→「実行」を選んでください。ダウンロードしたファイルは、同じ名前の `.sha256` ファイルで確認できます。
+
+設定、戦績、途中の対局は `C:\ProgramData\Y.Y Magic\ReversiForm` に保存します。アプリを削除しても残ります。
+
+## Development
+### Clone
 ```sh
 git clone https://github.com/yuta-yoshinaga/reversiform.git
 cd reversiform
@@ -17,7 +42,7 @@ cd reversiform
 ### Test
 Docker または .NET SDK 10 が必要です。`bash scripts/lint.sh` でアプリと試験プロジェクトをビルドし、`bash scripts/test.sh` で Model の xUnit 試験を実行します。
 
-### Deploy
+### API Document
 [API Document](https://yuta-yoshinaga.github.io/reversiform/)
 
 ## Future Releases
