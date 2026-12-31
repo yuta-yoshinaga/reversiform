@@ -62,6 +62,7 @@ function Use-Settings($form, [string[]]$buttons, [scriptblock]$change = {}) {
     try {
       & $change $dialog
       foreach ($name in $buttons) { $dialog.GetType().GetField($name, $private).GetValue($dialog).PerformClick() }
+      if ($buttons -and $dialog.DialogResult -eq 'None') { throw "$buttons did not close the settings" }
       $state.Error = $null
     } catch { $state.Error = "$_" } finally { if ($dialog.Visible) { $dialog.Close() } }
   })
@@ -99,10 +100,12 @@ $form = Open-Game $moves
 Assert $true 'the game goes on after a restart'
 $setting = Get-Field $form 'm_AppSettings'
 $setting.mGameSpd = 0
+$file = [IO.File]::ReadAllText((Join-Path $data 'AppSetting.xml'))
 Use-Settings $form @('buttonDefault', 'buttonCancel')
 Assert ([object]::ReferenceEquals($setting, (Get-Field $form 'm_AppSettings')) -and $setting.mGameSpd -eq 0) 'CANCEL keeps the settings after DEFAULT'
 Use-Settings $form @()
 Assert ([object]::ReferenceEquals($setting, (Get-Field $form 'm_AppSettings'))) 'closing the settings keeps them'
+Assert ([IO.File]::ReadAllText((Join-Path $data 'AppSetting.xml')) -ceq $file) 'the settings file stays the same without SAVE'
 Use-Settings $form @('buttonSave') { param($dialog) $dialog.GetType().GetField('themeComboBox', $private).GetValue($dialog).SelectedIndex = 2 }
 Wait-Until { (Get-Field $form 'm_ReversiPlay').mSetting.mTheme -eq 2 -and (Test-Idle $form) } 'the saved theme'
 Assert ((Get-Field $form 'movesTextBox').Text -eq $moves) 'SAVE uses the theme and the game goes on'
