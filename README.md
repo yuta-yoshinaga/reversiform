@@ -6,7 +6,7 @@
 
 ## Usage
 ### Download
-[Releases](https://github.com/yuta-yoshinaga/reversiform/releases) から zip をダウンロードして展開し、`ReversiForm.exe` を実行してください。Windows と .NET Framework 4.6.1 以降が必要です。署名がないため、Windows の警告が出たり、起動がブロックされたりすることがあります。
+[Releases](https://github.com/yuta-yoshinaga/reversiform/releases) から `ReversiForm-Setup-X.Y.Z.exe` または zip を選べます。インストーラーは管理者権限なしで自分のユーザーだけにインストールされ、アプリ一覧から削除できます。削除後も設定は残ります。zip は展開して `ReversiForm.exe` を実行してください。Windows と .NET Framework 4.6.1 以降が必要です。署名がないため SmartScreen の警告が出たら、「詳細情報」→「実行」を選んでください。`.sha256` ファイルでダウンロードしたファイルを確認できます。
 
 ### Install
 ```sh
