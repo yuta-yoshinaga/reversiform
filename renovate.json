@@ -1,0 +1,53 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommitTypeAll(chore)"
+  ],
+  "baseBranchPatterns": [
+    "develop"
+  ],
+  "timezone": "Asia/Tokyo",
+  "schedule": [
+    "* 0-8 * * 1"
+  ],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "automerge": false,
+  "vulnerabilityAlerts": {
+    "enabled": false
+  },
+  "packageRules": [
+    {
+      "description": "Small updates arrive as one PR",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "groupName": "non-major updates",
+      "groupSlug": "non-major"
+    },
+    {
+      "description": "This workflow runs only on a push to master, so no PR check tries it",
+      "matchFileNames": [
+        ".github/workflows/release-tag.yml"
+      ],
+      "groupName": "release actions",
+      "groupSlug": "release-actions"
+    },
+    {
+      "description": "Newer versions reject net461, the target of the check-only project",
+      "matchManagers": [
+        "nuget"
+      ],
+      "matchPackageNames": [
+        "System.Resources.Extensions"
+      ],
+      "enabled": false
+    }
+  ]
+}
