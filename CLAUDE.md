@@ -51,10 +51,10 @@ Coverage checks changed lines in `ReversiForm/Model/**/*.cs`, requiring 80% per 
 
 - `develop` is the default branch and pull request target.
 - Pushes, pull request creation, and merges require an explicit instruction from the user in that session.
-- `deploy.yml` runs when a pull request to `master` is closed. Its condition `github.ref == 'master'` may not match the actual ref shape; whether it creates a release is unconfirmed. Changing it could publish a release, so do not change it without the user's explicit instruction.
+- A push to `master` creates a version tag and a public GitHub Release (`release-tag.yml`), so confirm a merge to `master` separately with the user. The commit messages since the last tag decide the version: a breaking change raises the major version, `feat` the minor version, and anything else the patch version. Tags have no `v` prefix (`1.0.3`), so keep `tag_prefix: ''`. The release has no installer; build it in Visual Studio and attach it by hand.
 - Renovate (`renovate.json`) proposes dependency updates against `develop` on Mondays and never merges. `System.Resources.Extensions` is held at 4.7.1 because newer versions reject net461. Dependabot opens only security fixes.
 - `develop` and `master` accept changes only through a pull request with these checks passed: `Hook Tests`, `Lint`, `Tests`, `Analyze (csharp, none)`, and `CodeQL`. When a job or the CodeQL matrix is renamed, change the branch protection too, or no pull request can be merged. Administrators can bypass it; do not do that without the user's explicit instruction.
-- The default `GITHUB_TOKEN` permission is still write, because `deploy.yml` declares no `permissions` of its own. A new workflow must declare the permissions it needs.
+- The default `GITHUB_TOKEN` permission is read-only. A workflow that writes must declare its own `permissions`.
 
 ## Shared hooks
 
