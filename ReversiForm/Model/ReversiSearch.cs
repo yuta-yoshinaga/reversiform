@@ -84,7 +84,7 @@ namespace ReversiForm
 		public static int budget(int type, int size = 8)
 		{
 			if (type == ReversiConst.DEF_TYPE_HARD) return 8000000;
-			return 10000 * size * size * size / 512;									// 大きな盤でも返し手まで読めるようにする
+			return 20000 * size * size * size / 512;									// 大きな盤でも返し手まで読めるようにする
 		}
 
 		////////////////////////////////////////////////////////////////////////////////

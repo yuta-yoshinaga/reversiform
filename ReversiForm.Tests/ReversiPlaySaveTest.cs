@@ -236,7 +236,7 @@ namespace ReversiForm.Tests
 			play.drawSingle = (y, x, sts, bk, text) =>
 			{
 				if (reset != null) return;
-				reset = new System.Threading.Thread(() => play.reset(next));
+				reset = new System.Threading.Thread(() => { play.mNextSetting = next; play.applyNextSetting(); });
 				reset.Start();
 				Assert.True(System.Threading.SpinWait.SpinUntil(() => play.mResetPending != 0, 5000));
 				Assert.NotSame(next, play.mSetting);
@@ -251,18 +251,54 @@ namespace ReversiForm.Tests
 		}
 
 		[Fact]
-		public void ALateChangeOfTheColorsKeepsNewerRules()
+		public void ANewColorKeepsTheGameAndNewRulesStartAnother()
 		{
-			var play = Game(TwoPlayers);
-			var colors = New(TwoPlayers).mSetting;
-			play.changeSetting(colors);
-			Assert.Same(colors, play.mSetting);
-			var rules = New(TwoPlayers, size: 6).mSetting;
-			play.reset(rules);
+			var play = Game(TwoPlayers, moves: 2);
+			play.mNextSetting = New(TwoPlayers).mSetting;
+			play.applyNextSetting();
+			Assert.Same(play.mNextSetting, play.mSetting);
+			Assert.Equal(2, play.mReversi.getHistoryCnt());
 
-			play.changeSetting(colors);
+			play.mNextSetting = New(TwoPlayers, size: 6).mSetting;
+			play.applyNextSetting();
+			Assert.Same(play.mNextSetting, play.mSetting);
+			Assert.Equal(0, play.mReversi.getHistoryCnt());
+			Assert.Equal(0, play.mPlayLock);
+		}
 
-			Assert.Same(rules, play.mSetting);
+		/// <summary>The settings change twice while a move is drawn. Only the last ones count.</summary>
+		[Theory]
+		[InlineData(6, 8)] // new rules, and back again
+		[InlineData(8, 6)] // a color, then new rules
+		[InlineData(6, 10)]
+		public void TheLastSettingsWin(int first, int second)
+		{
+			var play = Game(TwoPlayers, moves: 1);
+			var last = New(TwoPlayers, size: second).mSetting;
+			var waiting = new List<System.Threading.Thread>();
+			play.drawSingle = (y, x, sts, bk, text) =>
+			{
+				if (waiting.Count != 0) return;
+				foreach (var setting in new[] { New(TwoPlayers, size: first).mSetting, last })
+				{
+					play.mNextSetting = setting;
+					var thread = new System.Threading.Thread(play.applyNextSetting);
+					waiting.Add(thread);
+					thread.Start();
+					Assert.True(System.Threading.SpinWait.SpinUntil(() => thread.ThreadState == System.Threading.ThreadState.WaitSleepJoin, 5000));
+				}
+			};
+
+			PlayFirstLegal(play);
+
+			Assert.All(waiting, thread => Assert.True(thread.Join(20000)));
+			Assert.Same(last, play.mSetting);
+			Assert.Equal(second * second, Board(play).Length);
+			Assert.Equal(4 + play.mReversi.getHistoryCnt(), Board(play).Count(c => c != '0'));
+			Assert.Equal(0, play.mResetPending);
+			Assert.Equal(0, play.mPlayLock);
+			PlayFirstLegal(play);
+			Assert.True(play.mReversi.getHistoryCnt() > 0);
 		}
 
 		/// <summary>Black ends the game with the square 0, 2.</summary>
