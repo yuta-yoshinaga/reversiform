@@ -22,9 +22,12 @@ def require(pattern, source, label):
 
 versions = [
     require(r"<TargetFramework>net([0-9]+\.[0-9]+)</TargetFramework>", tests, "test TargetFramework"),
-    require(r"image=\$\{REVERSIFORM_DOTNET_IMAGE:-mcr\.microsoft\.com/dotnet/sdk:([0-9]+\.[0-9]+)\}", wrapper, "default SDK image"),
-    require(r"grep -Eq '\^([0-9]+\\\.[0-9]+)\\\.'", wrapper, "host SDK check"),
+    require(r"^sdk_version=([0-9]+\.[0-9]+)$", wrapper, "SDK version variable"),
 ]
+if "image=${REVERSIFORM_DOTNET_IMAGE:-mcr.microsoft.com/dotnet/sdk:$sdk_version}" not in wrapper:
+    raise SystemExit("FAIL: default SDK image does not use SDK version variable")
+if 'grep -Eq "^${sdk_version//./\\\\.}\\\\."' not in wrapper:
+    raise SystemExit("FAIL: host SDK check must escape the literal dot and require the major.minor boundary")
 if len(set(versions)) != 1:
     raise SystemExit("FAIL: .NET major.minor versions disagree: " + ", ".join(versions))
 PY
@@ -54,11 +57,19 @@ reject_changed_copy 'ReversiForm.Tests/ReversiForm.Tests.csproj' 'TargetFramewor
 
 cp "$ROOT/ReversiForm.Tests/ReversiForm.Tests.csproj" "$TMP/ReversiForm.Tests/ReversiForm.Tests.csproj"
 cp "$ROOT/scripts/dotnet.sh" "$TMP/scripts/dotnet.sh"
-sed -i 's#sdk:10\.0#sdk:9.0#' "$TMP/scripts/dotnet.sh"
+python3 -I - "$TMP/scripts/dotnet.sh" <<'PYI'
+from pathlib import Path
+p = Path(__import__('sys').argv[1])
+p.write_text(p.read_text().replace('mcr.microsoft.com/dotnet/sdk:$sdk_version}', 'mcr.microsoft.com/dotnet/sdk:9.0}'))
+PYI
 reject_changed_copy 'scripts/dotnet.sh' 'default SDK image'
 
 cp "$ROOT/scripts/dotnet.sh" "$TMP/scripts/dotnet.sh"
-sed -i "s/grep -Eq '\^10\\\\\\.0\\\\\\.'/grep -Eq '^9\\\\\\.0\\\\\\.'/" "$TMP/scripts/dotnet.sh"
+python3 -I - "$TMP/scripts/dotnet.sh" <<'PYM'
+from pathlib import Path
+p = Path(__import__('sys').argv[1])
+p.write_text(p.read_text().replace('${sdk_version//./\\\\.}', '${sdk_version//./.}'))
+PYM
 reject_changed_copy 'scripts/dotnet.sh' 'host SDK check'
 
 echo 'dotnet versions: ok'
