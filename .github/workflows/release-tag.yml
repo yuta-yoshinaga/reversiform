@@ -52,6 +52,7 @@ jobs:
         shell: pwsh
         run: ./scripts/build-installer.ps1 -Version $env:VERSION
       - name: Test the installer
+        timeout-minutes: 8
         shell: pwsh
         run: ./scripts/test-installer.ps1 -Installer "artifacts/installer/ReversiForm-Setup-$env:VERSION.exe" -Version $env:VERSION -LogDir "${{ runner.temp }}/installer-logs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

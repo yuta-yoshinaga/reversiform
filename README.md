@@ -23,7 +23,7 @@
 
 ## Usage
 ### Download
-[Releases](https://github.com/yuta-yoshinaga/reversiform/releases) から、次のどちらかをダウンロードしてください。Windows と .NET Framework 4.6.1 以降が必要です。
+[Releases](https://github.com/yuta-yoshinaga/reversiform/releases) から、次のどちらかをダウンロードしてください。必要な環境は 64 ビット版の Windows 10 または 11 です。.NET のインストールは不要です。32 ビット版の Windows と Windows 7 / 8 では動きません。これらで使える最後の版は [1.2.2](https://github.com/yuta-yoshinaga/reversiform/releases/tag/1.2.2) です。
 
 - **インストーラー** (`ReversiForm-Setup-X.Y.Z.exe`): 管理者権限なしで、自分のユーザーだけにインストールします。アプリ一覧から削除できます
 - **zip** (`ReversiForm-X.Y.Z.zip`): インストールは不要です。展開して `ReversiForm.exe` を実行してください

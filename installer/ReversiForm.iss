@@ -18,6 +18,8 @@ DefaultDirName={autopf}\ReversiForm
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+MinVersion=10.0.14393
 SetupIconFile=..\ReversiForm\favicon.ico
 UninstallDisplayIcon={app}\ReversiForm.exe
 OutputDir=..\artifacts\installer
@@ -25,6 +27,9 @@ OutputBaseFilename=ReversiForm-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+
+[InstallDelete]
+Type: files; Name: "{app}\ReversiForm.exe.config"
 
 [Languages]
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
@@ -35,7 +40,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [Files]
 Source: "..\artifacts\app\ReversiForm.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\artifacts\app\ReversiForm.exe.config"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\artifacts\app\DOTNET-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\artifacts\app\DOTNET-THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -46,14 +52,6 @@ Name: "{autodesktop}\ReversiForm"; Filename: "{app}\ReversiForm.exe"; Tasks: des
 Filename: "{app}\ReversiForm.exe"; Description: "{cm:LaunchProgram,ReversiForm}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-function InitializeSetup(): Boolean;
-begin
-  Result := IsDotNetInstalled(net461, 0);
-  if not Result then
-    // This standard message is already translated.
-    SuppressibleMsgBox(FmtMessage(SetupMessage(msgWinVersionTooLowError), ['.NET Framework', '4.6.1']), mbCriticalError, MB_OK, IDOK);
-end;
-
 // Windows may keep the exe locked for a moment after the app has ended, so try for 3 seconds.
 function IsAppLocked(AppPath: string): Boolean;
 var

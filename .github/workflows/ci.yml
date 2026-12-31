@@ -56,8 +56,8 @@ jobs:
         shell: pwsh
         run: ./scripts/smoke-app.ps1 artifacts/app/ReversiForm.exe -Screenshot artifacts/screen/main.png
       - name: Play in the windows
-        shell: powershell
-        run: ./scripts/try-forms.ps1 -Exe artifacts/app/ReversiForm.exe -OutDir artifacts/screen
+        shell: pwsh
+        run: ./scripts/try-forms.ps1 -Dll ReversiForm/bin/Release/net10.0-windows/win-x64/ReversiForm.dll -OutDir artifacts/screen
       - name: Check that the start test can fail
         shell: pwsh
         run: |
@@ -69,6 +69,7 @@ jobs:
         shell: pwsh
         run: ./scripts/build-installer.ps1 -Version 0.0.1
       - name: Test the installer
+        timeout-minutes: 8
         shell: pwsh
         run: ./scripts/test-installer.ps1 -Installer artifacts/installer/ReversiForm-Setup-0.0.1.exe -Version 0.0.1 -LogDir "${{ runner.temp }}/installer-logs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
