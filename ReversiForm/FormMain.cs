@@ -91,7 +91,8 @@ namespace ReversiForm
 			this.Controls.Add(this.movesTextBox);
 			oldSize.Width = 0;
 			oldSize.Height = 0;
-			Size workingAreaSize = Screen.PrimaryScreen.WorkingArea.Size;
+			// *** CenterScreen は、マウスのある画面の中央に置く *** //
+			Size workingAreaSize = Screen.FromPoint(Control.MousePosition).WorkingArea.Size;
 			this.Size = new Size(Math.Min(this.Width, workingAreaSize.Width), Math.Min(this.Height, workingAreaSize.Height));
 			this.StartPosition = FormStartPosition.CenterScreen;
 
