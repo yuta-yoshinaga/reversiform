@@ -40,7 +40,15 @@ function Open-Game([string]$moves) {
   Wait-Until { (Get-Field $form 'drawText')[2, 4] -ne $null -and (Get-Field $form 'movesTextBox').Text -eq $moves } "a window with the moves '$moves'"
   return $form
 }
-function Test-Idle($form) { $play = Get-Field $form 'm_ReversiPlay'; return $play.mPlayLock -eq 0 -and $play.mResetPending -eq 0 }
+# A redraw after a change of the settings holds only the lock, and UNDO does nothing in that time.
+function Test-Idle($form) {
+  $play = Get-Field $form 'm_ReversiPlay'
+  if ($play.mPlayLock -ne 0 -or $play.mResetPending -ne 0) { return $false }
+  $lock = Get-Field $play '_playLock'
+  if (-not [Threading.Monitor]::TryEnter($lock)) { return $false }
+  [Threading.Monitor]::Exit($lock)
+  return $true
+}
 
 # Open the settings with the button of the window, and press buttons in them one after another.
 function Use-Settings($form, [string[]]$buttons, [scriptblock]$change = {}) {
