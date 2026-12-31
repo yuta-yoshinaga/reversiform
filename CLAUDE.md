@@ -52,6 +52,7 @@ Coverage checks changed lines in `ReversiForm/Model/**/*.cs`, requiring 80% per 
 - `develop` is the default branch and pull request target.
 - Pushes, pull request creation, and merges require an explicit instruction from the user in that session.
 - `deploy.yml` runs when a pull request to `master` is closed. Its condition `github.ref == 'master'` may not match the actual ref shape; whether it creates a release is unconfirmed. Changing it could publish a release, so do not change it without the user's explicit instruction.
+- Renovate (`renovate.json`) proposes dependency updates against `develop` on Mondays and never merges. `System.Resources.Extensions` is held at 4.7.1 because newer versions reject net461. Dependabot opens only security fixes.
 
 ## Shared hooks
 
