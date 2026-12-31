@@ -85,6 +85,9 @@ try {
   if (-not $game.HasExited) { $game.Kill() }
 }
 
+$record = Join-Path (Split-Path $settings -Parent) 'Record.xml'
+if (-not (Test-Path $record)) { [IO.File]::WriteAllText($record, '<ReversiRecord />') }
+
 # The exe can stay locked for a moment after the app has ended. The uninstaller must wait for that.
 $lock = [IO.File]::Open("$app\ReversiForm.exe", 'Open', 'Read', 'Read')
 $release = Start-ThreadJob { Start-Sleep -Milliseconds 1500; ($using:lock).Dispose() }
@@ -98,5 +101,6 @@ foreach ($i in 1..60) {
 }
 Assert (-not $left) "the uninstaller removes everything ($left)"
 Assert (Test-Path $settings) 'the settings stay'
+Assert (Test-Path $record) 'the record stays'
 Write-Output 'test-installer: ok'
 exit 0

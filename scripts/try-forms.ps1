@@ -42,10 +42,38 @@ function Open-Game([string]$moves) {
 }
 function Test-Idle($form) { $play = Get-Field $form 'm_ReversiPlay'; return $play.mPlayLock -eq 0 -and $play.mResetPending -eq 0 }
 
+# Open the settings with the button of the window, and press buttons in them one after another.
+function Use-Settings($form, [string[]]$buttons, [scriptblock]$change = {}) {
+  $timer = [Windows.Forms.Timer]::new()
+  $timer.Interval = 100
+  $state = @{ Error = 'the settings did not open' }
+  $timer.add_Tick({
+    $dialog = [Windows.Forms.Application]::OpenForms | Where-Object { $_.GetType().Name -eq 'SettingForm' } | Select-Object -First 1
+    if (-not $dialog) { return }
+    $timer.Stop()
+    try {
+      & $change $dialog
+      foreach ($name in $buttons) { $dialog.GetType().GetField($name, $private).GetValue($dialog).PerformClick() }
+      $state.Error = $null
+    } catch { $state.Error = "$_" } finally { if ($dialog.Visible) { $dialog.Close() } }
+  })
+  $timer.Start()
+  $formType.GetMethod('button2_Click', $private).Invoke($form, @($null, [EventArgs]::Empty))
+  $timer.Dispose()
+  if ($state.Error) { throw "try-forms: settings: $($state.Error)" }
+}
+
 # The first arrow shows the cursor in the middle, at e5. Black can play at e3.
 $form = Open-Game ''
+$area = [Windows.Forms.Screen]::FromControl($form).WorkingArea
+Assert ($area.Contains($form.Bounds)) "the window $($form.Bounds) fits on the screen $area"
+$square = (Get-Field $form 'tableLayoutPanel1').GetControlFromPosition(4, 4)
+$old = $square.Image
 Send-Key $form Up 3
 Save-Picture $form 'cursor'
+$freed = $false
+try { [void]$old.Width } catch { $freed = $true }
+Assert ($freed -and $square.Image.Width -gt 0) 'the old picture of a square is freed'
 Send-Key $form Enter
 Wait-Until { (Get-Field $form 'movesTextBox').Text.StartsWith('1e3 2') -and (Test-Idle $form) } 'the answer of the CPU'
 $moves = (Get-Field $form 'movesTextBox').Text
@@ -57,6 +85,15 @@ $form.Close(); $form.Dispose()
 
 $form = Open-Game $moves
 Assert $true 'the game goes on after a restart'
+$setting = Get-Field $form 'm_AppSettings'
+$setting.mGameSpd = 0
+Use-Settings $form @('buttonDefault', 'buttonCancel')
+Assert ([object]::ReferenceEquals($setting, (Get-Field $form 'm_AppSettings')) -and $setting.mGameSpd -eq 0) 'CANCEL keeps the settings after DEFAULT'
+Use-Settings $form @()
+Assert ([object]::ReferenceEquals($setting, (Get-Field $form 'm_AppSettings'))) 'closing the settings keeps them'
+Use-Settings $form @('buttonSave') { param($dialog) $dialog.GetType().GetField('themeComboBox', $private).GetValue($dialog).SelectedIndex = 2 }
+Wait-Until { (Get-Field $form 'm_ReversiPlay').mSetting.mTheme -eq 2 -and (Test-Idle $form) } 'the saved theme'
+Assert ((Get-Field $form 'movesTextBox').Text -eq $moves) 'SAVE uses the theme and the game goes on'
 Send-Key $form ([Windows.Forms.Keys]'Control,Z')
 Wait-Until { (Get-Field $form 'movesTextBox').Text -eq '' -and (Test-Idle $form) } 'the undo'
 Assert (-not (Get-Field $form 'undoButton').Enabled) 'UNDO is disabled without a move'
