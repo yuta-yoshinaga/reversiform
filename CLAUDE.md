@@ -22,12 +22,12 @@ bash .claude/receipt-check.sh quick
 bash .claude/receipt-check.sh full
 ```
 
-`scripts/dotnet.sh` uses the host SDK when it is version 10, and the Docker image of the SDK otherwise. The first run downloads the packages and takes a few minutes. No script starts the game: run it from Visual Studio on Windows.
+`scripts/dotnet.sh` uses the host SDK when it is version 10, and the Docker image of the SDK otherwise. The first run downloads the packages and takes a few minutes. On Windows, `scripts/build-app.ps1` builds the app to ship and `scripts/smoke-app.ps1` starts it and checks that its window opens.
 
 ## Architecture
 
-- `ReversiForm/ReversiForm.csproj` is an old-style .NET Framework 4.6.1 project. `dotnet build ReversiForm.sln` cannot build it. Linux `scripts/lint.sh` compiles all application sources with the inspection-only `tools/WinFormsBuildCheck` project. Build distributables and the installer (`Setup/Setup.vdproj`) in Visual Studio on Windows.
-- When adding a `.cs` or `.resx` file to the application, add it manually to the `Compile` or `EmbeddedResource` items in `ReversiForm.csproj`. The inspection project uses globs and cannot catch a missing entry in the application project.
+- `ReversiForm/ReversiForm.csproj` is an old-style .NET Framework 4.6.1 project. `dotnet build ReversiForm.sln` cannot build it. Linux `scripts/lint.sh` compiles all application sources with the inspection-only `tools/WinFormsBuildCheck` project. `scripts/build-app.ps1` builds the app to ship with the MSBuild of Visual Studio, in the `Windows App` CI job, which keeps it as the artifact `app` for 14 days; `Directory.Build.targets` only gives that build the 4.6.1 reference assemblies. The installer (`Setup/Setup.vdproj`) is still built in Visual Studio by hand.
+- When adding a `.cs` or `.resx` file to the application, add it manually to the `Compile` or `EmbeddedResource` items in `ReversiForm.csproj`. The inspection project uses globs and cannot catch a missing entry in the application project; the `Windows App` job can catch it only when the missing file breaks the build or the start.
 - `Model/MyReversi.cs` implements board state, legal moves, flips, move history, and game-end checks. `ReversiPlay.cs` coordinates turns, CPU play, and view notifications. `ReversiSetting.cs` stores game settings; `ReversiPoint.cs` stores a board coordinate; `ReversiHistory.cs` stores the color and the square of a move; `ReversiAnz.cs` stores analysis counts; `HslColor.cs` converts between RGB and HSL colors; `ReversiConst.cs` holds application constants.
 - `ReversiPlay` notifies the UI through the `ViewMsgDlg`, `DrawSingle`, `CurColMsg`, and `CurStsMsg` delegates. It uses `Thread.Sleep` and `System.Random`; tests must not depend on CPU choices or the first move after reset.
 - `ReversiConst` is an internal static class (no access modifier); the tests can see it because they compile the model themselves, but they write the expected values directly so that a wrong constant is noticed.
@@ -38,7 +38,7 @@ bash .claude/receipt-check.sh full
 
 `ReversiForm.Tests` targets `net10.0` with xUnit and links `ReversiForm/Model/*.cs`. Forms (`FormMain`, `SettingForm`) are outside its test scope. Keep tests deterministic and assert model behavior directly. The solution file does not include the test project.
 
-Coverage checks changed lines in `ReversiForm/Model/**/*.cs`, requiring 80% per file. The required CI jobs are `Hook Tests`, `Lint`, and `Tests`.
+Coverage checks changed lines in `ReversiForm/Model/**/*.cs`, requiring 80% per file. The required CI jobs are `Hook Tests`, `Lint`, `Tests`, and `Windows App`.
 
 ## Self-review checklist
 
@@ -46,14 +46,15 @@ Coverage checks changed lines in `ReversiForm/Model/**/*.cs`, requiring 80% per 
 2. Run `bash scripts/hooks-test.sh` for instruction, hook, or workflow changes.
 3. Check changed model lines with the coverage gate.
 4. Review the diff and confirm every new application source and resource is listed in `ReversiForm.csproj`.
+5. CI only checks that the window opens; say so when a change to the forms was not tried by hand on Windows.
 
 ## Git workflow
 
 - `develop` is the default branch and pull request target.
 - Pushes, pull request creation, and merges require an explicit instruction from the user in that session.
-- A push to `master` creates a version tag and a public GitHub Release (`release-tag.yml`), so confirm a merge to `master` separately with the user. The commit messages since the last tag decide the version: a breaking change raises the major version, `feat` the minor version, and anything else the patch version. Tags have no `v` prefix (`1.0.3`), so keep `tag_prefix: ''`. The release has no installer; build it in Visual Studio and attach it by hand.
+- A push to `master` creates a version tag and a public GitHub Release (`release-tag.yml`), so confirm a merge to `master` separately with the user. The commit messages since the last tag decide the version: a breaking change raises the major version, `feat` the minor version, and anything else the patch version. Tags have no `v` prefix (`1.0.3`), so keep `tag_prefix: ''`. The release carries the zip made by `scripts/package-app.sh`; if the upload fails after the release was created, attach the files by hand with `gh release upload`, because a rerun makes no release. The installer is not attached.
 - Renovate (`renovate.json`) proposes dependency updates against `develop` on Mondays and never merges. `System.Resources.Extensions` is held at 4.7.1 because newer versions reject net461. Dependabot opens only security fixes.
-- `develop` and `master` accept changes only through a pull request with these checks passed: `Hook Tests`, `Lint`, `Tests`, `Analyze (csharp, none)`, and `CodeQL`. `develop` also requires `Build API Docs`, which does not run for `master`, so it must not be required there. When a job or the CodeQL matrix is renamed, change the branch protection too, or no pull request can be merged. Administrators can bypass it; do not do that without the user's explicit instruction.
+- `develop` and `master` accept changes only through a pull request with these checks passed: `Hook Tests`, `Lint`, `Tests`, `Windows App`, `Analyze (csharp, none)`, and `CodeQL`. `develop` also requires `Build API Docs`, which does not run for `master`, so it must not be required there. When a job or the CodeQL matrix is renamed, change the branch protection too, or no pull request can be merged. Administrators can bypass it; do not do that without the user's explicit instruction.
 - The default `GITHUB_TOKEN` permission is read-only. A workflow that writes must declare its own `permissions`.
 
 ## Shared hooks
