@@ -781,7 +781,12 @@ namespace ReversiForm
 
 			SettingForm form = new SettingForm(this.m_AppSettings.Clone());
 			// *** オーナーウィンドウにthisを指定する *** //
-			form.ShowDialog(this);
+			DialogResult result = form.ShowDialog(this);
+			if (result != DialogResult.OK)
+			{
+				form.Dispose();
+				return;
+			}
 
 			this.m_AppSettings = form.mSetting;
 			this.applyTheme();
