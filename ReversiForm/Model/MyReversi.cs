@@ -988,7 +988,7 @@ namespace ReversiForm
 		public int getMasuSts(int y, int x)
 		{
 			int ret = -1;
-			if (this.checkPara(y, 0, this.mMasuCnt) == 0 && this.checkPara(x, 0, this.mMasuCnt) == 0) ret = this.mMasuSts[y,x];
+			if (this.checkPara(y, 0, this.mMasuCnt - 1) == 0 && this.checkPara(x, 0, this.mMasuCnt - 1) == 0) ret = this.mMasuSts[y,x];
 			return ret;
 		}
 
@@ -1005,7 +1005,7 @@ namespace ReversiForm
 		public int getMasuStsOld(int y, int x)
 		{
 			int ret = -1;
-			if (this.checkPara(y, 0, this.mMasuCnt) == 0 && this.checkPara(x, 0, this.mMasuCnt) == 0) ret = this.mMasuStsOld[y,x];
+			if (this.checkPara(y, 0, this.mMasuCnt - 1) == 0 && this.checkPara(x, 0, this.mMasuCnt - 1) == 0) ret = this.mMasuStsOld[y,x];
 			return ret;
 		}
 
@@ -1023,7 +1023,7 @@ namespace ReversiForm
 		public int getMasuStsEna(int color, int y, int x)
 		{
 			int ret = 0;
-			if (this.checkPara(y, 0, this.mMasuCnt) == 0 && this.checkPara(x, 0, this.mMasuCnt) == 0) {
+			if (this.checkPara(y, 0, this.mMasuCnt - 1) == 0 && this.checkPara(x, 0, this.mMasuCnt - 1) == 0) {
 				if (color == ReversiConst.REVERSI_STS_BLACK) ret = this.mMasuStsEnaB[y,x];
 				else ret = this.mMasuStsEnaW[y,x];
 			}
@@ -1044,7 +1044,7 @@ namespace ReversiForm
 		public int getMasuStsCnt(int color, int y, int x)
 		{
 			int ret = -1;
-			if (this.checkPara(y, 0, this.mMasuCnt) == 0 && this.checkPara(x, 0, this.mMasuCnt) == 0) {
+			if (this.checkPara(y, 0, this.mMasuCnt - 1) == 0 && this.checkPara(x, 0, this.mMasuCnt - 1) == 0) {
 				if (color == ReversiConst.REVERSI_STS_BLACK) ret = this.mMasuStsCntB[y,x];
 				else ret = this.mMasuStsCntW[y,x];
 			}
@@ -1179,7 +1179,7 @@ namespace ReversiForm
 		public ReversiPoint getPoint(int color, int num)
 		{
 			ReversiPoint ret = null;
-			if (this.checkPara(num, 0, (this.mMasuCnt * this.mMasuCnt)) == 0) {
+			if (this.checkPara(num, 0, (this.mMasuCnt * this.mMasuCnt) - 1) == 0) {
 				if (color == ReversiConst.REVERSI_STS_BLACK) ret = this.mMasuPointB[num];
 				else ret = this.mMasuPointW[num];
 			}
@@ -1237,7 +1237,7 @@ namespace ReversiForm
 		public int getPassEna(int color, int y, int x)
 		{
 			int ret = 0;
-			if (this.checkPara(y, 0, this.mMasuCnt) == 0 && this.checkPara(x, 0, this.mMasuCnt) == 0) {
+			if (this.checkPara(y, 0, this.mMasuCnt - 1) == 0 && this.checkPara(x, 0, this.mMasuCnt - 1) == 0) {
 				if (color == ReversiConst.REVERSI_STS_BLACK) ret = this.mMasuStsPassB[y,x];
 				else ret = this.mMasuStsPassW[y,x];
 			}
@@ -1256,7 +1256,7 @@ namespace ReversiForm
 		public ReversiHistory getHistory(int num)
 		{
 			ReversiHistory ret = null;
-			if (this.checkPara(num, 0, (this.mMasuCnt * this.mMasuCnt)) == 0) {
+			if (this.checkPara(num, 0, (this.mMasuCnt * this.mMasuCnt) - 1) == 0) {
 				ret = this.mMasuHist[num];
 			}
 			return ret;
@@ -1291,7 +1291,7 @@ namespace ReversiForm
 		public ReversiAnz getPointAnz(int color, int y, int x)
 		{
 			ReversiAnz ret = null;
-			if (this.checkPara(y, 0, this.mMasuCnt) == 0 && this.checkPara(x, 0, this.mMasuCnt) == 0) {
+			if (this.checkPara(y, 0, this.mMasuCnt - 1) == 0 && this.checkPara(x, 0, this.mMasuCnt - 1) == 0) {
 				if (color == ReversiConst.REVERSI_STS_BLACK) ret = this.mMasuStsAnzB[y,x];
 				else ret = this.mMasuStsAnzW[y,x];
 			}
