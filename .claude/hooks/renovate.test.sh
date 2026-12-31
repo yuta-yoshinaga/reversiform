@@ -21,7 +21,7 @@ for manager in config['customManagers']:
                 source = match.groupdict().get('datasource') or manager['datasourceTemplate']
                 found.setdefault((source, dep), []).append((name, match['currentValue']))
 sdk = found.pop(('docker', 'mcr.microsoft.com/dotnet/sdk'))
-assert sorted(name for name, _ in sdk) == ['ReversiForm.Tests/ReversiForm.Tests.csproj', 'scripts/dotnet.sh'], sdk
+assert sorted(name for name, _ in sdk) == ['ReversiForm.Tests/ReversiForm.Tests.csproj', 'ReversiForm/ReversiForm.csproj', 'global.json', 'scripts/dotnet.sh'], sdk
 assert len({value for _, value in sdk}) == 1 and re.fullmatch(r'\d+\.0', sdk[0][1]), sdk
 (name, tag), = found.pop(('github-releases', 'doxygen/doxygen'))
 assert name == '.github/workflows/api-docs.yml' and re.fullmatch(r'Release_\d+_\d+_\d+', tag), (name, tag)
@@ -37,6 +37,9 @@ rule = lambda dep: [r for r in rules if dep in r.get('matchDepNames', [])]
 (sdk_rule,), (doxygen_rule,) = rule('mcr.microsoft.com/dotnet/sdk'), rule('doxygen/doxygen')
 allowed = re.compile(sdk_rule['allowedVersions'].strip('/'))
 assert [v for v in ('8.0', '9.0', '10.0', '11.0', '12.0', '13.0', '20.0', '21.0') if allowed.search(v)] == ['8.0', '10.0', '12.0', '20.0'], 'only long-term versions of .NET'
+# The built-in manager would move global.json alone.
+assert [r['enabled'] for r in rule('dotnet-sdk')] == [False]
+assert 'Microsoft.NETFramework' not in json.dumps(config) and 'System.Resources.Extensions' not in json.dumps(config), 'rules of packages that are gone'
 # This registry gives no dates: waiting for an age would hold the updates forever.
 assert sdk_rule['minimumReleaseAge'] is None
 # A person must write the new checksum, so this update must not hold back the others.
