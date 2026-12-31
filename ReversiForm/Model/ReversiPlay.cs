@@ -58,6 +58,7 @@ namespace ReversiForm
 		private CurStsMsg _curStsMsg = null;					//!< 現在のステータスメッセージコールバック
 		private System.Random r = new System.Random();			//!< 乱数
 		private readonly object _playLock = new object();		//!< プレイ、待った、リセット排他制御
+		private volatile ReversiSetting _mNextSetting = null;	//!< 次に使う設定
 		private bool resultSent = false;						//!< 対局結果を通知したか
 		private int _mUndone = 0;								//!< 待った使用フラグ
 		private volatile int _mResetPending = 0;				//!< リセット待ち数
@@ -113,6 +114,9 @@ namespace ReversiForm
 			set { _mPlayLock = value; }
 		}
 		public int mResetPending { get { return _mResetPending; } }
+		/// @brief 次に使う設定です。applyNextSetting で使い始めます。
+		/// @fn ReversiSetting mNextSetting
+		public ReversiSetting mNextSetting { get { return _mNextSetting; } set { _mNextSetting = value; } }
 		public int mUndone { get { return _mUndone; } set { _mUndone = value; } }
 		public LastMove lastMove { get { return _lastMove; } set { _lastMove = value; } }
 		public Moves moves { get { return _moves; } set { _moves = value; } }
@@ -663,24 +667,6 @@ namespace ReversiForm
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
-		///	@brief			設定を変えてリセット
-		///	@fn				void reset(ReversiSetting setting)
-		///	@param[in]		ReversiSetting setting	新しい設定。打っている手が終わってから使う
-		///	@return			ありません
-		///
-		////////////////////////////////////////////////////////////////////////////////
-		public void reset(ReversiSetting setting)
-		{
-			Interlocked.Increment(ref this._mResetPending);
-			lock (this._playLock)
-			{
-				Interlocked.Decrement(ref this._mResetPending);
-				this.mSetting = setting;
-				this.resetMain();
-			}
-		}
-
-		////////////////////////////////////////////////////////////////////////////////
 		///	@brief			リセット本体
 		///	@fn				void resetMain()
 		///	@return			ありません
@@ -859,16 +845,25 @@ namespace ReversiForm
 			return mode == this.mSetting.mMode && type == this.mSetting.mType && player == this.mSetting.mPlayer && size == this.mSetting.mMasuCnt;
 		}
 
-		/// @brief 対局設定を変更して盤面を再描画します。
-		/// @fn void changeSetting(ReversiSetting setting)
-		public void changeSetting(ReversiSetting setting)
+		/// @brief 次の設定を使い始めます。ルールが変われば新しい対局にし、色や速さだけなら対局を続けます。
+		/// @fn void applyNextSetting()
+		public void applyNextSetting()
 		{
+			// *** 新しい対局にするときだけ、CPUの手番を止める *** //
+			bool restart = !this.canContinue(this.mNextSetting);
+			if (restart) Interlocked.Increment(ref this._mResetPending);
 			lock (this._playLock) {
-				// *** 待っている間にルールが変わっていたら、古い設定に戻さない *** //
-				if (!this.sameRules(setting.mMode, setting.mType, setting.mPlayer, setting.mMasuCnt)) return;
+				if (restart) Interlocked.Decrement(ref this._mResetPending);
+				// *** 待っている間に選び直していたら、最後の設定を使う *** //
+				ReversiSetting setting = this.mNextSetting;
+				restart = restart || !this.sameRules(setting.mMode, setting.mType, setting.mPlayer, setting.mMasuCnt);
 				this.mSetting = setting;
-				this.setIntervals();
-				this.drawUpdateForcibly(this.mSetting.mAssist);
+				if (restart) {
+					this.resetMain();
+				} else {
+					this.setIntervals();
+					this.drawUpdateForcibly(this.mSetting.mAssist);
+				}
 			}
 		}
 
