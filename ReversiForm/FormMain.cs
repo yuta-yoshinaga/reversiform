@@ -620,6 +620,7 @@ namespace ReversiForm
 					g.DrawString(text, fnt, curBru3, rect1, stringFormat);
 					//リソースを解放する
 					fnt.Dispose();
+					stringFormat.Dispose();
 				}
 				if (this.keyboardCursor.visible && y == this.keyboardCursor.y && x == this.keyboardCursor.x)
 				{
@@ -627,8 +628,15 @@ namespace ReversiForm
 				}
 				// リソースを解放する
 				g.Dispose();
+				curPen1.Dispose();
+				curBru1.Dispose();
+				if(curBru2 != null) curBru2.Dispose();
+				curBru3.Dispose();
 				// curPictに表示する
+				Image oldImage = curPict.Image;
 				curPict.Image = canvas;
+				// 前の画像を解放する
+				if(oldImage != null) oldImage.Dispose();
 			}
 		}
 
