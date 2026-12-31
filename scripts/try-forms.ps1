@@ -136,5 +136,18 @@ Assert ($strong.Enabled -and $strong.Checked) 'the strong CPU can be chosen'
 $settings.Close()
 $form.Close(); $form.Dispose()
 Get-ChildItem $data -Filter *.xml | Remove-Item
+
+# A settings file that cannot be read, and two windows that both finish a game.
+[IO.File]::WriteAllText((Join-Path $data 'AppSetting.xml'), 'broken')
+$first = Open-Game ''
+$repaired = [IO.File]::ReadAllText((Join-Path $data 'AppSetting.xml')) -match '<ReversiSetting'
+$second = Open-Game ''
+foreach ($window in $first, $second) { $formType.GetMethod('GameResultMsg', $private).Invoke($window, @(1, 1, 2)) }
+$wins = @(([xml][IO.File]::ReadAllText((Join-Path $data 'Record.xml'))).ReversiRecord.mWin.int)[2]
+"the broken settings were replaced: $repaired; the record has $wins of 2 wins"
+Assert $repaired 'new settings replace a broken file'
+Assert ([int]$wins -eq 2) 'the record keeps the results of both windows'
+foreach ($window in $first, $second) { $window.Close(); $window.Dispose() }
+Get-ChildItem $data -Filter *.xml | Remove-Item
 'try-forms: ok'
 exit 0
