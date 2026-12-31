@@ -60,6 +60,8 @@
     <Compile Include="Model\ReversiConst.cs" />
     <Compile Include="Model\ReversiHistory.cs" />
     <Compile Include="Model\ReversiPlay.cs" />
+    <Compile Include="Model\ReversiRecord.cs" />
+    <Compile Include="Model\ReversiSave.cs" />
     <Compile Include="Model\ReversiPoint.cs" />
     <Compile Include="Model\ReversiSetting.cs" />
     <Compile Include="Program.cs" />
