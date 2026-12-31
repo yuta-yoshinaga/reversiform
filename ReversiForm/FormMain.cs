@@ -91,6 +91,10 @@ namespace ReversiForm
 			this.Controls.Add(this.movesTextBox);
 			oldSize.Width = 0;
 			oldSize.Height = 0;
+			// *** CenterScreen は、マウスのある画面の中央に置く *** //
+			Size workingAreaSize = Screen.FromPoint(Control.MousePosition).WorkingArea.Size;
+			this.Size = new Size(Math.Min(this.Width, workingAreaSize.Width), Math.Min(this.Height, workingAreaSize.Height));
+			this.StartPosition = FormStartPosition.CenterScreen;
 
 			System.IO.Directory.CreateDirectory(System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm");
 			string setPath = System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm\\" + "AppSetting.xml";
@@ -460,7 +464,9 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		public void ViewMsgDlgLocal(string title , string msg)
 		{
-			MessageBox.Show(msg, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+			Form owner = this.OwnedForms.Where(form => form.Visible).LastOrDefault();
+			if (owner == null) owner = this;
+			MessageBox.Show(owner, msg, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -615,6 +621,7 @@ namespace ReversiForm
 					g.DrawString(text, fnt, curBru3, rect1, stringFormat);
 					//リソースを解放する
 					fnt.Dispose();
+					stringFormat.Dispose();
 				}
 				if (this.keyboardCursor.visible && y == this.keyboardCursor.y && x == this.keyboardCursor.x)
 				{
@@ -622,8 +629,15 @@ namespace ReversiForm
 				}
 				// リソースを解放する
 				g.Dispose();
+				curPen1.Dispose();
+				curBru1.Dispose();
+				if(curBru2 != null) curBru2.Dispose();
+				curBru3.Dispose();
 				// curPictに表示する
+				Image oldImage = curPict.Image;
 				curPict.Image = canvas;
+				// 前の画像を解放する
+				if(oldImage != null) oldImage.Dispose();
 			}
 		}
 
@@ -768,7 +782,12 @@ namespace ReversiForm
 
 			SettingForm form = new SettingForm(this.m_AppSettings.Clone());
 			// *** オーナーウィンドウにthisを指定する *** //
-			form.ShowDialog(this);
+			DialogResult result = form.ShowDialog(this);
+			if (result != DialogResult.OK)
+			{
+				form.Dispose();
+				return;
+			}
 
 			this.m_AppSettings = form.mSetting;
 			this.applyTheme();
