@@ -91,6 +91,9 @@ namespace ReversiForm
 			this.Controls.Add(this.movesTextBox);
 			oldSize.Width = 0;
 			oldSize.Height = 0;
+			Size workingAreaSize = Screen.PrimaryScreen.WorkingArea.Size;
+			this.Size = new Size(Math.Min(this.Width, workingAreaSize.Width), Math.Min(this.Height, workingAreaSize.Height));
+			this.StartPosition = FormStartPosition.CenterScreen;
 
 			System.IO.Directory.CreateDirectory(System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm");
 			string setPath = System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm\\" + "AppSetting.xml";
@@ -460,7 +463,9 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		public void ViewMsgDlgLocal(string title , string msg)
 		{
-			MessageBox.Show(msg, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+			Form owner = this.OwnedForms.Where(form => form.Visible).LastOrDefault();
+			if (owner == null) owner = this;
+			MessageBox.Show(owner, msg, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
