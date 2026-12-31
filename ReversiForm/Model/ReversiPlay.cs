@@ -58,6 +58,7 @@ namespace ReversiForm
 		private CurStsMsg _curStsMsg = null;					//!< 現在のステータスメッセージコールバック
 		private System.Random r = new System.Random();			//!< 乱数
 		private readonly object _playLock = new object();		//!< プレイ、待った、リセット排他制御
+		private bool resultSent = false;						//!< 対局結果を通知したか
 		private int _mUndone = 0;								//!< 待った使用フラグ
 		private volatile int _mResetPending = 0;				//!< リセット待ち数
 		private LastMove _lastMove = null;						//!< 最後の着手通知コールバック
@@ -217,6 +218,7 @@ namespace ReversiForm
 
 			if (this.mReversi.getColorEna(this.mCurColor) == 0) {
 				if (this.mReversi.setMasuSts(this.mCurColor, y, x) == 0) {
+					if (this.mReversi.getGameEndSts() != 0) this.sendGameResult();		// 描画中に閉じても結果を残す
 					if (this.mSetting.mAssist == ReversiConst.DEF_ASSIST_ON) {
 						// *** メッセージ送信 *** //
 						this.execMessage(ReversiConst.LC_MSG_ERASE_INFO_ALL, null);
@@ -356,12 +358,8 @@ namespace ReversiForm
 				}
 				msgStr = tmpMsg1 + tmpMsg2;
 				if (this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && this.mUndone != 0) msgStr += "\n待ったを使ったので、戦績には数えません。";
-				int winner = ReversiConst.REVERSI_STS_NONE;
-				if (whi < blk) winner = ReversiConst.REVERSI_STS_BLACK;
-				else if (blk < whi) winner = ReversiConst.REVERSI_STS_WHITE;
-				int player = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && this.mUndone == 0 ? this.mSetting.mPlayer : 0;
 				// *** 終了アニメの途中でやめても戦績に残るように、先に知らせる *** //
-				if (this._gameResult != null) this._gameResult(winner, player, this.mSetting.mType);
+				this.sendGameResult();
 				if (this.mResetPending != 0) return;
 				this.sendLastMove();									// 終了アニメに印を出さない
 				var waitTime = this.gameEndAnimExec();					// 終了アニメ実行
@@ -543,6 +541,7 @@ namespace ReversiForm
 						}
 
 						if (this.mResetPending == 0 && this.mReversi.setMasuSts(color, setY, setX) == 0) {
+							if (this.mReversi.getGameEndSts() != 0) this.sendGameResult();	// 描画中に閉じても結果を残す
 							this.sendDrawMsg(setY, setX);							// 描画
 							this.sendLastMove();
 							update = 1;
@@ -582,7 +581,7 @@ namespace ReversiForm
 			}
 			// *** 新しい対局が待っていれば、途中でやめる *** //
 			ReversiSearch search = new ReversiSearch(stones, size, this.r, () => this.mResetPending != 0);
-			return search.best(moves, color, ReversiSearch.budget(this.mSetting.mType));
+			return search.best(moves, color, ReversiSearch.budget(this.mSetting.mType, size));
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -664,6 +663,24 @@ namespace ReversiForm
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			設定を変えてリセット
+		///	@fn				void reset(ReversiSetting setting)
+		///	@param[in]		ReversiSetting setting	新しい設定。打っている手が終わってから使う
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		public void reset(ReversiSetting setting)
+		{
+			Interlocked.Increment(ref this._mResetPending);
+			lock (this._playLock)
+			{
+				Interlocked.Decrement(ref this._mResetPending);
+				this.mSetting = setting;
+				this.resetMain();
+			}
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
 		///	@brief			リセット本体
 		///	@fn				void resetMain()
 		///	@return			ありません
@@ -672,6 +689,7 @@ namespace ReversiForm
 		private void resetMain()
 		{
 			this.mUndone = 0;
+			this.resultSent = false;
 			this.mPassEnaB = 0;
 			this.mPassEnaW = 0;
 			this.setIntervals();
@@ -743,11 +761,26 @@ namespace ReversiForm
 			return string.Join(" ", entries);
 		}
 
+		/// @brief 対局結果を一度だけ通知します。
+		/// @fn void sendGameResult()
+		private void sendGameResult()
+		{
+			if (this.resultSent) return;
+			this.resultSent = true;
+			int blk = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_BLACK);
+			int whi = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_WHITE);
+			int winner = ReversiConst.REVERSI_STS_NONE;
+			if (whi < blk) winner = ReversiConst.REVERSI_STS_BLACK;
+			else if (blk < whi) winner = ReversiConst.REVERSI_STS_WHITE;
+			int player = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && this.mUndone == 0 ? this.mSetting.mPlayer : 0;
+			if (this._gameResult != null) this._gameResult(winner, player, this.mSetting.mType);
+		}
+
 		/// @brief 現在の対局を保存用データにします。
 		/// @fn ReversiSave getSave()
 		public ReversiSave getSave()
 		{
-			if (this.mGameEndSts != 0 || this.mReversi.getHistoryCnt() == 0) return null;
+			if (this.mGameEndSts != 0 || this.mReversi.getGameEndSts() != 0 || this.mReversi.getHistoryCnt() == 0) return null;
 			return new ReversiSave {
 				mMode = this.mSetting.mMode,
 				mType = this.mSetting.mType,
@@ -790,6 +823,7 @@ namespace ReversiForm
 				this.mReversi = check;
 				this.mCurColor = cpuTurn ? this.mSetting.mPlayer : color;
 				this.mUndone = save.mUndone;
+				this.resultSent = false;
 				this.mPassEnaB = this.mPassEnaW = 0;
 				this.mGameEndSts = 0;
 				this.mPlayLock = 1;
@@ -830,6 +864,8 @@ namespace ReversiForm
 		public void changeSetting(ReversiSetting setting)
 		{
 			lock (this._playLock) {
+				// *** 待っている間にルールが変わっていたら、古い設定に戻さない *** //
+				if (!this.sameRules(setting.mMode, setting.mType, setting.mPlayer, setting.mMasuCnt)) return;
 				this.mSetting = setting;
 				this.setIntervals();
 				this.drawUpdateForcibly(this.mSetting.mAssist);

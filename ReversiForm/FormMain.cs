@@ -777,11 +777,11 @@ namespace ReversiForm
 			// *** フォームが必要なくなったところで、Disposeを呼び出す *** //
 			form.Dispose();
 			// *** ルールが変わらなければ、対局を続ける *** //
-			bool canContinue = this.m_ReversiPlay.canContinue(this.m_AppSettings);
-			if (!canContinue) this.m_ReversiPlay.mSetting = this.m_AppSettings;
+			ReversiSetting setting = this.m_AppSettings;
+			bool canContinue = this.m_ReversiPlay.canContinue(setting);
 			this.UpdateWindowTitle();
 			this.appInit();
-			Task newTask = new Task(() => { if (canContinue) this.m_ReversiPlay.changeSetting(this.m_AppSettings); else this.m_ReversiPlay.reset(); });
+			Task newTask = new Task(() => { if (canContinue) this.m_ReversiPlay.changeSetting(setting); else this.m_ReversiPlay.reset(setting); });
 			newTask.Start();
 		}
 

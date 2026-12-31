@@ -204,6 +204,67 @@ namespace ReversiForm.Tests
 			Assert.False(tooEarly);
 		}
 
+		[Theory]
+		[InlineData(1)] // the human ends the game
+		[InlineData(2)] // the CPU ends it
+		public void TheResultIsReportedBeforeTheLastMoveIsDrawn(int player)
+		{
+			var play = Game(AgainstCpu, player);
+			LastMoveOfBlack(play);
+			var results = new List<(int, int, int)>();
+			var early = 0;
+			play.gameResult = (winner, human, level) => { results.Add((winner, human, level)); Assert.Null(play.getSave()); };
+			play.drawSingle = (y, x, sts, bk, text) => { if (results.Count == 0) early++; };
+
+			if (player == 1) play.reversiPlay(0, 2);
+			else play.reversiPlaySub(1, 1);
+
+			Assert.Equal((1, player, 0), Assert.Single(results));
+			Assert.Equal(0, early);
+		}
+
+		[Fact]
+		public void NewRulesDuringTheLastMoveDoNotChangeItsResult()
+		{
+			var play = Game(AgainstCpu);
+			LastMoveOfBlack(play);
+			var next = New(AgainstCpu, 2, 6).mSetting;
+			next.mType = 1;
+			var results = new List<(int, int, int)>();
+			System.Threading.Thread reset = null;
+			play.gameResult = (winner, human, level) => results.Add((winner, human, level));
+			play.drawSingle = (y, x, sts, bk, text) =>
+			{
+				if (reset != null) return;
+				reset = new System.Threading.Thread(() => play.reset(next));
+				reset.Start();
+				Assert.True(System.Threading.SpinWait.SpinUntil(() => play.mResetPending != 0, 5000));
+				Assert.NotSame(next, play.mSetting);
+			};
+
+			play.reversiPlay(0, 2);
+
+			Assert.True(reset.Join(20000));
+			Assert.Equal((1, 1, 0), Assert.Single(results));
+			Assert.Same(next, play.mSetting);
+			Assert.Equal(1, play.mReversi.getHistoryCnt()); // the opening of the CPU on the new board
+		}
+
+		[Fact]
+		public void ALateChangeOfTheColorsKeepsNewerRules()
+		{
+			var play = Game(TwoPlayers);
+			var colors = New(TwoPlayers).mSetting;
+			play.changeSetting(colors);
+			Assert.Same(colors, play.mSetting);
+			var rules = New(TwoPlayers, size: 6).mSetting;
+			play.reset(rules);
+
+			play.changeSetting(colors);
+
+			Assert.Same(rules, play.mSetting);
+		}
+
 		/// <summary>Black ends the game with the square 0, 2.</summary>
 		private static void LastMoveOfBlack(ReversiPlay play)
 		{
