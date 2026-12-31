@@ -150,11 +150,11 @@ namespace ReversiForm
 				XmlSerializer serializer = new XmlSerializer(typeof(ReversiSetting));
 				ret = new ReversiSetting();
 
-				FileStream fsr = new FileStream(path, FileMode.Open);
-
-				// *** XMLファイルを読み込み、逆シリアル化（復元）する *** //
-				ret = (ReversiSetting)serializer.Deserialize(fsr);
-				fsr.Close();
+				using (FileStream fsr = new FileStream(path, FileMode.Open))
+				{
+					// *** XMLファイルを読み込み、逆シリアル化（復元）する *** //
+					ret = (ReversiSetting)serializer.Deserialize(fsr);
+				}
 			}
 			catch (Exception ex)
 			{
@@ -184,11 +184,11 @@ namespace ReversiForm
 				XmlSerializer serializer = new XmlSerializer(typeof(ReversiSetting));
 
 				// *** カレントディレクトリに"AppSetting.xml"というファイルで書き出す *** //
-				FileStream fsw = new FileStream(path, FileMode.Create);
-
-				// *** オブジェクトをシリアル化してXMLファイルに書き込む *** //
-				serializer.Serialize(fsw, appSet);
-				fsw.Close();
+				using (FileStream fsw = new FileStream(path, FileMode.Create))
+				{
+					// *** オブジェクトをシリアル化してXMLファイルに書き込む *** //
+					serializer.Serialize(fsw, appSet);
+				}
 			}
 			catch (Exception exl)
 			{
@@ -272,6 +272,8 @@ namespace ReversiForm
 		{
 			this.SaveGame();
 			if (player == 0) return;
+			// *** 別の窓が加えた結果を消さないように、読み直してから加える *** //
+			this.m_Record = this.LoadXmlFile<ReversiRecord>(this.GetDataPath("Record.xml")) ?? this.m_Record;
 			this.m_Record.add(winner, player, level);
 			this.SaveXmlFile(this.GetDataPath("Record.xml"), this.m_Record);
 			Invoke(new Action(this.UpdateWindowTitle));
