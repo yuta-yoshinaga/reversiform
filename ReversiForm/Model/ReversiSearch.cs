@@ -76,13 +76,15 @@ namespace ReversiForm
 
 		////////////////////////////////////////////////////////////////////////////////
 		///	@brief			強さに応じて探索予算を返します
-		///	@fn				static int budget(int type)
+		///	@fn				static int budget(int type, int size = 8)
 		///	@param[in]		type			CPUの強さ
+		///	@param[in]		size			盤の大きさ
 		///	@return			探索で調べるマスの上限
 		////////////////////////////////////////////////////////////////////////////////
-		public static int budget(int type)
+		public static int budget(int type, int size = 8)
 		{
-			return type == ReversiConst.DEF_TYPE_HARD ? 8000000 : 10000;
+			if (type == ReversiConst.DEF_TYPE_HARD) return 8000000;
+			return 10000 * size * size * size / 512;									// 大きな盤でも返し手まで読めるようにする
 		}
 
 		////////////////////////////////////////////////////////////////////////////////

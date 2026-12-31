@@ -59,6 +59,7 @@ namespace ReversiForm
 		private int lastMoveY = -1;											//!< 最後に置いたコマのY座標
 		private int lastMoveX = -1;											//!< 最後に置いたコマのX座標
 		private ReversiRecord m_Record = new ReversiRecord();				//!< 戦績
+		private ReversiCursor keyboardCursor = new ReversiCursor();			//!< キーボードカーソル
 
 		////////////////////////////////////////////////////////////////////////////////
 		///	@brief			コンストラクタ
@@ -111,6 +112,7 @@ namespace ReversiForm
 				this.m_ReversiPlay.lastMove = this.LastMoveMsg;
 				this.m_ReversiPlay.gameResult = this.GameResultMsg;
 				this.m_Record = this.LoadXmlFile<ReversiRecord>(this.GetDataPath("Record.xml")) ?? new ReversiRecord();
+				this.applyTheme();
 				this.appInit();
 				ReversiSave save = this.LoadXmlFile<ReversiSave>(this.GetDataPath("Save.xml"));
 				this.UpdateWindowTitle();
@@ -283,6 +285,66 @@ namespace ReversiForm
 				title += " - " + names[type] + " " + this.m_Record.getWin(type) + "勝 " + this.m_Record.getDraw(type) + "分 " + this.m_Record.getLose(type) + "敗";
 			}
 			this.Text = title;
+		}
+
+		/// @brief 設定テーマをウィンドウ部品に反映します。
+		/// @fn void applyTheme()
+		private void applyTheme()
+		{
+			ReversiTheme theme = ReversiTheme.get(this.m_AppSettings.mTheme);
+			this.BackColor = theme.window;
+			this.label1.ForeColor = theme.text;
+			this.label2.ForeColor = theme.text;
+			Button[] buttons = { this.button1, this.button2, this.undoButton };
+			foreach (Button button in buttons)
+			{
+				button.ForeColor = theme.text;
+				button.BackColor = theme.button;
+				button.UseVisualStyleBackColor = this.m_AppSettings.mTheme == 0;
+			}
+			this.movesTextBox.BackColor = theme.button;
+			this.movesTextBox.ForeColor = theme.text;
+		}
+
+		/// @brief キーボード操作を処理します。
+		/// @fn bool ProcessCmdKey(ref Message msg, Keys keyData)
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			Keys key = keyData & Keys.KeyCode;
+			if (key == Keys.Tab)
+			{
+				this.HideKeyboardCursor();
+				return base.ProcessCmdKey(ref msg, keyData);
+			}
+			if (key == Keys.Escape)
+			{
+				this.HideKeyboardCursor();
+				return true;
+			}
+			if (key == Keys.Z && (keyData & Keys.Control) == Keys.Control && this.undoButton.Enabled)
+			{
+				this.undoButton.PerformClick();
+				return true;
+			}
+			if (key == Keys.F2)
+			{
+				this.button1.PerformClick();
+				return true;
+			}
+			if (this.movesTextBox.Focused) return base.ProcessCmdKey(ref msg, keyData);
+			if (key == Keys.Up || key == Keys.Down || key == Keys.Left || key == Keys.Right)
+			{
+				int dy = key == Keys.Up ? -1 : key == Keys.Down ? 1 : 0;
+				int dx = key == Keys.Left ? -1 : key == Keys.Right ? 1 : 0;
+				this.MoveKeyboardCursor(dy, dx);
+				return true;
+			}
+			if (this.keyboardCursor.visible && (key == Keys.Enter || key == Keys.Space))
+			{
+				this.PlaySquare(this.keyboardCursor.y, this.keyboardCursor.x);
+				return true;
+			}
+			return base.ProcessCmdKey(ref msg, keyData);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -554,6 +616,10 @@ namespace ReversiForm
 					//リソースを解放する
 					fnt.Dispose();
 				}
+				if (this.keyboardCursor.visible && y == this.keyboardCursor.y && x == this.keyboardCursor.x)
+				{
+					using (Pen cursorPen = new Pen(Color.Orange, 3F)) g.DrawRectangle(cursorPen, 2, 2, curPict.Width - 5, curPict.Height - 5);
+				}
 				// リソースを解放する
 				g.Dispose();
 				// curPictに表示する
@@ -631,10 +697,40 @@ namespace ReversiForm
 		{
 			TableLayoutPanelCellPosition pos = this.tableLayoutPanel1.GetCellPosition((Control)sender);
 
-			Console.WriteLine("click y=" + pos.Row + " x=" + pos.Column);
+			this.HideKeyboardCursor();
+			this.PlaySquare(pos.Row, pos.Column);
+		}
 
-			Task newTask = new Task( () => { this.m_ReversiPlay.reversiPlay(pos.Row, pos.Column); } );
+		/// @brief 指定したマスをクリックと同じ処理で打ちます。
+		/// @fn void PlaySquare(int y, int x)
+		private void PlaySquare(int y, int x)
+		{
+			Console.WriteLine("click y=" + y + " x=" + x);
+			Task newTask = new Task(() => { this.m_ReversiPlay.reversiPlay(y, x); });
 			newTask.Start();
+		}
+
+		/// @brief カーソル位置を移動して描画します。
+		/// @fn void MoveKeyboardCursor(int dy, int dx)
+		private void MoveKeyboardCursor(int dy, int dx)
+		{
+			int oldY = this.keyboardCursor.y;
+			int oldX = this.keyboardCursor.x;
+			bool wasVisible = this.keyboardCursor.visible;
+			this.keyboardCursor.move(dy, dx, this.m_AppSettings.mMasuCnt);
+			if (wasVisible) this.DrawSingleRaw(oldY, oldX, this.drawSts[oldY, oldX], this.drawBk[oldY, oldX], this.drawText[oldY, oldX]);
+			this.DrawSingleRaw(this.keyboardCursor.y, this.keyboardCursor.x, this.drawSts[this.keyboardCursor.y, this.keyboardCursor.x], this.drawBk[this.keyboardCursor.y, this.keyboardCursor.x], this.drawText[this.keyboardCursor.y, this.keyboardCursor.x]);
+		}
+
+		/// @brief キーボードカーソルを隠して再描画します。
+		/// @fn void HideKeyboardCursor()
+		private void HideKeyboardCursor()
+		{
+			if (!this.keyboardCursor.visible) return;
+			int y = this.keyboardCursor.y;
+			int x = this.keyboardCursor.x;
+			this.keyboardCursor.hide();
+			this.DrawSingleRaw(y, x, this.drawSts[y, x], this.drawBk[y, x], this.drawText[y, x]);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -666,6 +762,7 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		private void button2_Click(object sender, EventArgs e)
 		{
+			this.HideKeyboardCursor();
 			System.IO.Directory.CreateDirectory(System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm");
 			string setPath = System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm\\" + "AppSetting.xml";
 
@@ -674,16 +771,17 @@ namespace ReversiForm
 			form.ShowDialog(this);
 
 			this.m_AppSettings = form.mSetting;
+			this.applyTheme();
 			SaveSettingXml(setPath,ref this.m_AppSettings);
 
 			// *** フォームが必要なくなったところで、Disposeを呼び出す *** //
 			form.Dispose();
 			// *** ルールが変わらなければ、対局を続ける *** //
-			bool canContinue = this.m_ReversiPlay.canContinue(this.m_AppSettings);
-			if (!canContinue) this.m_ReversiPlay.mSetting = this.m_AppSettings;
+			ReversiSetting setting = this.m_AppSettings;
+			bool canContinue = this.m_ReversiPlay.canContinue(setting);
 			this.UpdateWindowTitle();
 			this.appInit();
-			Task newTask = new Task(() => { if (canContinue) this.m_ReversiPlay.changeSetting(this.m_AppSettings); else this.m_ReversiPlay.reset(); });
+			Task newTask = new Task(() => { if (canContinue) this.m_ReversiPlay.changeSetting(setting); else this.m_ReversiPlay.reset(setting); });
 			newTask.Start();
 		}
 

@@ -154,6 +154,8 @@ namespace ReversiForm.Tests
 		public void AStrongerCpuTriesMore()
 		{
 			Assert.True(ReversiSearch.budget(3) > 0);
+			Assert.True(ReversiSearch.budget(3, 20) >= ReversiSearch.budget(3) * 6); // a bigger board has more squares to read
+			Assert.True(ReversiSearch.budget(2, 20) >= ReversiSearch.budget(3, 20) * 4);
 			Assert.True(ReversiSearch.budget(2) >= ReversiSearch.budget(3) * 4);
 		}
 

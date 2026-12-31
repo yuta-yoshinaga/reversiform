@@ -36,9 +36,9 @@ namespace ReversiForm
 	{
 		#region メンバ変数
 		private ReversiSetting _mSetting;						//!< リバーシ設定クラス
-		/// @brief やや強いCPUの選択肢です。
-		/// @fn RadioButton _radioButtonTypeFair
-		private RadioButton _radioButtonTypeFair;
+		private RadioButton _radioButtonTypeFair;				//!< やや強いCPUの選択肢
+		private GroupBox themeGroupBox;							//!< テーマ選択グループ
+		private ComboBox themeComboBox;							//!< テーマ選択
 		#endregion
 
 		#region プロパティ
@@ -62,7 +62,28 @@ namespace ReversiForm
 			InitializeComponent();
 			this.configureTypeControls();
 			this.mSetting = mSetting;
+			this.configureThemeControls();
 			this.reflectSettingForm();
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			テーマの選択肢を配置します
+		///	@fn				void configureThemeControls()
+		///	@return			ありません
+		////////////////////////////////////////////////////////////////////////////////
+		private void configureThemeControls()
+		{
+			this.themeGroupBox = new GroupBox();
+			this.themeGroupBox.Text = "テーマ";
+			this.themeGroupBox.Location = new Point(this.groupBoxEndAnim.Left, this.groupBoxMasuCntMenu.Top);
+			this.themeGroupBox.Size = new Size(this.groupBoxEndAnim.Width, this.groupBoxMasuCntMenu.Height);
+			this.themeComboBox = new ComboBox();
+			this.themeComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
+			this.themeComboBox.Location = new Point(8, 18);
+			this.themeComboBox.Width = Math.Max(60, this.themeGroupBox.ClientSize.Width - 16);
+			for (int i = 0; i < ReversiTheme.Count; i++) this.themeComboBox.Items.Add(ReversiTheme.get(i).name);
+			this.themeGroupBox.Controls.Add(this.themeComboBox);
+			this.Controls.Add(this.themeGroupBox);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -258,6 +279,7 @@ namespace ReversiForm
 			pictureBoxPlayerColor2.BackColor = mSetting.mPlayerColor2;
 			pictureBoxBackGroundColor.BackColor = mSetting.mBackGroundColor;
 			pictureBoxBorderColor.BackColor = mSetting.mBorderColor;
+			themeComboBox.SelectedIndex = mSetting.mTheme >= 0 && mSetting.mTheme < ReversiTheme.Count ? mSetting.mTheme : 0;
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -336,6 +358,7 @@ namespace ReversiForm
 			mSetting.mPlayerColor2		= pictureBoxPlayerColor2.BackColor;
 			mSetting.mBackGroundColor	= pictureBoxBackGroundColor.BackColor;
 			mSetting.mBorderColor		= pictureBoxBorderColor.BackColor;
+			mSetting.mTheme				= themeComboBox.SelectedIndex < 0 ? 0 : themeComboBox.SelectedIndex;
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
