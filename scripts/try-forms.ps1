@@ -44,7 +44,7 @@ function Open-Game([string]$moves) {
 function Test-Idle($form) {
   $play = Get-Field $form 'm_ReversiPlay'
   if ($play.mPlayLock -ne 0 -or $play.mResetPending -ne 0) { return $false }
-  $lock = Get-Field $play '_playLock'
+  $lock = $play.GetType().GetField('_playLock', $private).GetValue($play)
   if (-not [Threading.Monitor]::TryEnter($lock)) { return $false }
   [Threading.Monitor]::Exit($lock)
   return $true
