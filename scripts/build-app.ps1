@@ -1,41 +1,45 @@
-# Build the app for distribution with the MSBuild of Visual Studio, and copy the files to ship.
-# The output of scripts/lint.sh is only a compile check: it needs an extra DLL.
+# Publish the self-contained app for distribution with the .NET SDK.
 param([string]$OutDir = 'artifacts/app', [string]$Version = '0.0.0')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "build-app: invalid version '$Version'" }
 
-# The version is known only at release time, so put it into the source for this build alone.
-$assemblyInfo = Join-Path $root 'ReversiForm/Properties/AssemblyInfo.cs'
-$original = [IO.File]::ReadAllBytes($assemblyInfo)
-$source = [IO.File]::ReadAllText($assemblyInfo)
-foreach ($name in 'AssemblyVersion', 'AssemblyFileVersion') {
-  $pattern = [regex]('(?m)^\[assembly: ' + $name + '\("[^"]+"\)\]')
-  $count = $pattern.Matches($source).Count
-  if ($count -ne 1) { throw "build-app: expected one $name line, found $count" }
-  $source = $pattern.Replace($source, "[assembly: $name(`"$Version.0`")]")
+$project = Join-Path $root 'ReversiForm/ReversiForm.csproj'
+$publish = Join-Path $root 'ReversiForm/bin/Release/net10.0-windows/win-x64/publish'
+if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
+$out = if ([IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $root $OutDir }
+$assetsPath = Join-Path $root 'ReversiForm/obj/project.assets.json'
+& dotnet publish $project -c Release -p:Version=$Version -warnaserror
+if ($LASTEXITCODE -ne 0) { throw "build-app: dotnet publish failed (exit $LASTEXITCODE)" }
+if (-not (Test-Path $assetsPath -PathType Leaf)) { throw "build-app: NuGet assets file not found: $assetsPath" }
+
+$assets = Get-Content $assetsPath -Raw | ConvertFrom-Json
+$frameworks = @($assets.project.frameworks.PSObject.Properties)
+if ($frameworks.Count -ne 1) { throw "build-app: expected exactly one framework in project.assets.json, found $($frameworks.Count)" }
+$runtime = @($frameworks[0].Value.downloadDependencies | Where-Object { $_.name -ieq 'Microsoft.NETCore.App.Runtime.win-x64' })
+if ($runtime.Count -ne 1) { throw 'build-app: runtime package Microsoft.NETCore.App.Runtime.win-x64 was not found exactly once in project.assets.json framework downloadDependencies' }
+$packageName = 'microsoft.netcore.app.runtime.win-x64'
+$versionRange = [string]$runtime[0].version
+if ($versionRange -notmatch '^\[([^,\]]+),\s*([^\]]+)\]$') { throw "build-app: unexpected runtime package version range '$versionRange'" }
+$packageVersion = $Matches[1]
+$packageFiles = foreach ($folder in $assets.packageFolders.PSObject.Properties.Name) {
+  Join-Path (Join-Path (Join-Path $folder $packageName) $packageVersion) 'LICENSE.TXT'
+  Join-Path (Join-Path (Join-Path $folder $packageName) $packageVersion) 'THIRD-PARTY-NOTICES.TXT'
 }
-
-try {
-  [IO.File]::WriteAllText($assemblyInfo, $source, [Text.UTF8Encoding]::new($true))
-  $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-  $msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
-  if (-not $msbuild) { throw 'build-app: MSBuild of Visual Studio was not found' }
-
-  $bin = Join-Path $root 'ReversiForm/bin/Release'
-  if (Test-Path $bin) { Remove-Item $bin -Recurse -Force }
-  & $msbuild (Join-Path $root 'ReversiForm/ReversiForm.csproj') -restore -t:Rebuild -nologo -v:minimal -warnaserror `
-    -p:Configuration=Release -p:UseReferenceAssembliesPackage=true
-  if ($LASTEXITCODE -ne 0) { throw "build-app: MSBuild failed (exit $LASTEXITCODE)" }
-
-  $dlls = @(Get-ChildItem $bin -Filter *.dll -Recurse)
-  if ($dlls.Count) { throw "build-app: the app must not need a DLL: $($dlls.Name -join ', ')" }
-
-  $out = if ([IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $root $OutDir }
-  New-Item $out -ItemType Directory -Force | Out-Null
-  Copy-Item "$bin/ReversiForm.exe", "$bin/ReversiForm.exe.config" $out
-  Get-ChildItem $out | Format-Table Name, Length
-} finally {
-  [IO.File]::WriteAllBytes($assemblyInfo, $original)
+$license = $packageFiles | Where-Object { $_ -like '*LICENSE.TXT' -and (Test-Path $_ -PathType Leaf) } | Select-Object -First 1
+$notices = $packageFiles | Where-Object { $_ -like '*THIRD-PARTY-NOTICES.TXT' -and (Test-Path $_ -PathType Leaf) } | Select-Object -First 1
+if (-not $license -or -not $notices) { throw "build-app: LICENSE.TXT or THIRD-PARTY-NOTICES.TXT not found for $packageName $packageVersion in NuGet package folders" }
+$published = @(Get-ChildItem $publish -File -Force -Recurse)
+if ($published.Count -ne 1 -or $published[0].Name -ne 'ReversiForm.exe') {
+  throw "build-app: publish must contain only ReversiForm.exe, found: $($published.Name -join ', ')"
 }
+New-Item $out -ItemType Directory -Force | Out-Null
+Copy-Item (Join-Path $publish 'ReversiForm.exe') (Join-Path $out 'ReversiForm.exe') -Force
+Copy-Item $license (Join-Path $out 'DOTNET-LICENSE.txt') -Force
+Copy-Item $notices (Join-Path $out 'DOTNET-THIRD-PARTY-NOTICES.txt') -Force
+$names = @(Get-ChildItem $out -File -Force | ForEach-Object Name | Sort-Object)
+if (($names -join ',') -ne 'DOTNET-LICENSE.txt,DOTNET-THIRD-PARTY-NOTICES.txt,ReversiForm.exe') {
+  throw "build-app: output must contain exactly the exe and .NET notices, found: $($names -join ', ')"
+}
+Get-ChildItem $out | Format-Table Name, Length
 exit 0

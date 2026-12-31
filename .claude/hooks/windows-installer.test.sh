@@ -17,9 +17,18 @@ for line in (
     'AppName=ReversiForm',
     'DefaultDirName={autopf}\\ReversiForm',
     'PrivilegesRequired=lowest',
+    'ArchitecturesAllowed=x64compatible',
+    'MinVersion=10.0.14393',
     'OutputBaseFilename=ReversiForm-Setup-{#AppVersion}',
 ):
     assert line in iss, line
+
+text = '\n'.join(iss)
+assert 'ArchitecturesInstallIn64BitMode' not in text, 'the install mode of a published installer must not change'
+assert 'IsDotNetInstalled' not in text, 'the app brings its own .NET'
+# Version 1 left this file behind.
+assert re.search(r'^\[InstallDelete\]\nType: files; Name: "\{app\}\\ReversiForm\.exe\.config"$', text, re.M), 'the old config must go'
+assert re.findall(r'^Source: "([^"]+)"', text, re.M) == ['..\\artifacts\\app\\ReversiForm.exe', '..\\artifacts\\app\\DOTNET-LICENSE.txt', '..\\artifacts\\app\\DOTNET-THIRD-PARTY-NOTICES.txt', '..\\LICENSE'], 'the shipped files'
 
 def ordered(text, *parts):
     at = -1
@@ -29,9 +38,39 @@ def ordered(text, *parts):
 
 ci = (root / '.github/workflows/ci.yml').read_text()
 app_job = ci[ci.index('  windows-app:'):]
-ordered(app_job, 'name: Windows App', 'build-app.ps1 -Version', 'smoke-app.ps1', 'build-installer.ps1 -Version', 'test-installer.ps1', 'upload-artifact@')
+ordered(app_job, 'name: Windows App', 'build-app.ps1 -Version', 'smoke-app.ps1', '-Screenshot', 'try-forms.ps1', 'build-installer.ps1 -Version', 'test-installer.ps1', 'upload-artifact@')
 
 release = (root / '.github/workflows/release-tag.yml').read_text()
+# Users of 1.2.2 have .NET Framework files on the disk, so an update of the real installer is tried.
+installer_test = (root / 'scripts/test-installer.ps1').read_text()
+assert 'releases/download/1.2.2/ReversiForm-Setup-1.2.2.exe' in installer_test
+assert '1295dbf7df70544ffc6254844abc73814846e8a2d6bf6dd0ec12551120f4eba2' in installer_test.lower(), 'the old installer must be checked before it runs'
+assert installer_test.count('Invoke-WebRequest') == 1, 'the old installer is downloaded once per try'
+for line in installer_test.splitlines():
+    if re.search(r'\bInvoke-WebRequest\b', line):
+        assert re.search(r'-ConnectionTimeoutSeconds\s+\d+', line), f'missing connection timeout: {line.strip()}'
+        assert re.search(r'-OperationTimeoutSeconds\s+\d+', line), f'missing operation timeout: {line.strip()}'
+
+def check_installer_timeout(workflow, name):
+    lines = workflow.splitlines()
+    jobs = [i for i, line in enumerate(lines) if re.match(r'^  [\w-]+:$', line)]
+    for index, start in enumerate(jobs):
+        end = jobs[index + 1] if index + 1 < len(jobs) else len(lines)
+        job = '\n'.join(lines[start:end])
+        steps = re.split(r'^      - ', job, flags=re.M)
+        step = next((part for part in steps if part.startswith('name: Test the installer\n')), None)
+        if step is not None:
+            job_timeout = re.search(r'^    timeout-minutes: (\d+)$', job, re.M)
+            step_timeout = re.search(r'^        timeout-minutes: (\d+)$', step, re.M)
+            assert job_timeout, f'{name}: installer job has no timeout'
+            assert step_timeout, f'{name}: installer step has no timeout'
+            assert int(step_timeout.group(1)) < int(job_timeout.group(1)), f'{name}: installer step timeout must be lower than its job timeout'
+            return
+    raise AssertionError(f'{name}: missing Test the installer step')
+
+check_installer_timeout(ci, 'ci.yml')
+check_installer_timeout(release, 'release-tag.yml')
+assert not re.search(r'shell: powershell\s*$', ci, re.M), 'Windows PowerShell cannot load .NET 10'
 ordered(release, 'github-tag-action@', 'dry_run: true', 'build-app.ps1 -Version', 'smoke-app.ps1', 'build-installer.ps1 -Version', 'test-installer.ps1', 'upload-artifact@', 'download-artifact@', 'package-app.sh', 'release-action@')
 assert release.count('github-tag-action@') == 1, 'the version must be computed once'
 for line in ("tag_prefix: ''", 'artifactErrorsFailBuild: true', 'immutableCreate: true', 'artifacts: artifacts/release/*'):

@@ -2,12 +2,12 @@
 
 ## Overview
 
-ReversiForm is a C# Windows Forms Reversi game. The application is in `ReversiForm/`; its model and game rules are in `ReversiForm/Model/`.
+ReversiForm is a C# Windows Forms Reversi game targeting `net10.0-windows`. The application is in `ReversiForm/`; its model and game rules are in `ReversiForm/Model/`. The shipped app is a self-contained x64 executable and needs no installed .NET.
 
 ## Required tools
 
-- Docker or .NET SDK 10.
-- Bash, Python 3, jq, git, and curl.
+- Docker or .NET SDK 10. `global.json` keeps the SDK on version 10.
+- Bash, Python 3, jq, git, and curl. Building the app to ship uses `dotnet publish`.
 
 ## Commands
 
@@ -22,12 +22,11 @@ bash .claude/receipt-check.sh quick
 bash .claude/receipt-check.sh full
 ```
 
-`scripts/dotnet.sh` uses the host SDK when it is version 10, and the Docker image of the SDK otherwise. The first run downloads the packages and takes a few minutes. On Windows, `scripts/build-app.ps1` builds the app to ship and `scripts/smoke-app.ps1` starts it and checks that its window opens. `scripts/try-forms.ps1` plays a few moves in the real windows; it deletes the settings, the record and the save, so it needs `-Force` outside of CI.
+`scripts/dotnet.sh` uses the host SDK when it is version 10, and the Docker image of the SDK otherwise. The first run downloads the packages and takes a few minutes. On Windows, `scripts/build-app.ps1` publishes the app to ship and `scripts/smoke-app.ps1` starts the shipped executable and checks that its window opens. `scripts/try-forms.ps1` runs in pwsh against the built DLL and plays a few moves in the real windows; it deletes the settings, the record and the save, so it needs `-Force` outside of CI.
 
 ## Architecture
 
-- `ReversiForm/ReversiForm.csproj` is an old-style .NET Framework 4.6.1 project. `dotnet build ReversiForm.sln` cannot build it. Linux `scripts/lint.sh` compiles all application sources with the inspection-only `tools/WinFormsBuildCheck` project. `scripts/build-app.ps1` builds the app to ship with the MSBuild of Visual Studio, in the `Windows App` CI job, which keeps it as the artifact `app` for 14 days; `Directory.Build.targets` only gives that build the 4.6.1 reference assemblies. In the `Windows App` CI job, `scripts/build-installer.ps1 -Version X.Y.Z` uses Inno Setup 6 to build `installer/ReversiForm.iss` after the app; CI runs `scripts/test-installer.ps1` to install, update, start, and uninstall it. Keep installer tests in CI only. Once published, do not change the Inno Setup AppId, app name, or install location. Settings live in `C:\ProgramData\Y.Y Magic\ReversiForm` and remain after uninstall. `release-tag.yml` computes the version before the Windows build and passes it into the installer and the executable version resources. Leave the `1.0.0.0` versions in `ReversiForm/Properties/AssemblyInfo.cs` alone; `build-app.ps1 -Version` replaces them only during the build.
-- When adding a `.cs` or `.resx` file to the application, add it manually to the `Compile` or `EmbeddedResource` items in `ReversiForm.csproj`. The inspection project uses globs and cannot catch a missing entry in the application project; `.claude/hooks/project-files.test.sh` compares the entries with the files, in both directions.
+- `ReversiForm/ReversiForm.csproj` is an SDK-style project targeting `net10.0-windows`; new source files are included automatically. `global.json` keeps the .NET SDK on version 10. `scripts/build-app.ps1` publishes the self-contained x64 app. `Program.ConfigureLook()` sets the system default font and DPI mode to preserve the app's original appearance; call it before creating forms and do not use `ApplicationConfiguration.Initialize`. `scripts/try-forms.ps1` runs in pwsh against the built DLL, while `scripts/smoke-app.ps1` starts the shipped executable. In the `Windows App` CI job, `scripts/build-installer.ps1 -Version X.Y.Z` uses Inno Setup 6 to build `installer/ReversiForm.iss`; CI runs `scripts/test-installer.ps1` to install, update from published 1.2.2, start, and uninstall it. Keep installer tests in CI only. Once published, do not change the Inno Setup AppId, app name, or install location. Settings live in `C:\ProgramData\Y.Y Magic\ReversiForm` and remain after uninstall. The zip and installer include `DOTNET-LICENSE.txt` and `DOTNET-THIRD-PARTY-NOTICES.txt`.
 - `Model/MyReversi.cs` implements board state, legal moves, flips, move history, and game-end checks. `ReversiPlay.cs` coordinates turns, undo, saved games, CPU play, and view notifications. `ReversiSearch.cs` chooses the moves of the two stronger CPUs with an alpha-beta search; random playouts as in reversi4colorform were no better than the old CPU with two colors. `ReversiRecord.cs` and `ReversiSave.cs` are the files kept between starts; `ReversiCursor.cs` is the square chosen with the keyboard; `ReversiTheme.cs` holds the window colors. `ReversiSetting.cs` stores game settings; `ReversiPoint.cs` stores a board coordinate; `ReversiHistory.cs` stores the color and the square of a move; `ReversiAnz.cs` stores analysis counts; `HslColor.cs` converts between RGB and HSL colors; `ReversiConst.cs` holds application constants.
 - `ReversiPlay` notifies the UI through the `ViewMsgDlg`, `DrawSingle`, `CurColMsg`, `CurStsMsg`, `LastMove`, `Moves`, and `GameResult` delegates. The form calls it in a `Task`, never on the UI thread: a move holds a lock while the delegates wait for the UI thread. It uses `Thread.Sleep` and `System.Random`; tests must not depend on CPU choices or the first move after reset.
 - `ReversiConst` is an internal static class (no access modifier); the tests can see it because they compile the model themselves, but they write the expected values directly so that a wrong constant is noticed.
@@ -45,7 +44,7 @@ Coverage checks changed lines in `ReversiForm/Model/**/*.cs`, requiring 80% per 
 1. Run `bash scripts/lint.sh` and `bash scripts/test.sh` for model or application changes.
 2. Run `bash scripts/hooks-test.sh` for instruction, hook, or workflow changes.
 3. Check changed model lines with the coverage gate.
-4. Review the diff and confirm every new application source and resource is listed in `ReversiForm.csproj`.
+4. Review the diff and confirm the application project includes new source and resource files automatically.
 5. CI only opens the windows and plays a few moves (`scripts/try-forms.ps1`). Look at the pictures in the artifact `screen` after a change to the forms, and say so when a change to the forms was not tried by hand on Windows.
 
 ## Git workflow
@@ -53,7 +52,7 @@ Coverage checks changed lines in `ReversiForm/Model/**/*.cs`, requiring 80% per 
 - `develop` is the default branch and pull request target.
 - Pushes, pull request creation, and merges require an explicit instruction from the user in that session.
 - A push to `master` creates a version tag and a public GitHub Release (`release-tag.yml`), so confirm a merge to `master` separately with the user. The commit messages since the last tag decide the version: a breaking change raises the major version, `feat` the minor version, and anything else the patch version. Tags have no `v` prefix (`1.0.3`), so keep `tag_prefix: ''`. The release carries the zip made by `scripts/package-app.sh` and the per-user installer from `scripts/build-installer.ps1`, each with a SHA-256 file. The version job computes the tag first; the Windows build embeds that version in the executable and creates and tests the installer before the release job creates the tag and release. If the upload fails after the release was created, attach the files by hand with `gh release upload`, because a rerun makes no release.
-- Renovate (`renovate.json`) proposes dependency updates against `develop` on Mondays and never merges. It updates only even-major long-term support .NET SDK versions; update `DOXYGEN_SHA256` by hand for Doxygen updates. `System.Resources.Extensions` is held at 4.7.1 because newer versions reject net461. Dependabot opens only security fixes.
+- Renovate (`renovate.json`) proposes dependency updates against `develop` on Mondays and never merges. It tracks .NET SDK versions in `scripts/dotnet.sh`, `global.json`, and both project files together; the built-in `dotnet-sdk` manager is disabled. Update `DOXYGEN_SHA256` by hand for Doxygen updates, and update .NET version text and the `net10.0-windows` path in `scripts/build-app.ps1` and `.github/workflows/ci.yml` by hand when changing SDK majors. .NET 10 is supported through November 2028; .NET fixes reach users only after a new app release. Dependabot opens only security fixes.
 - `develop` and `master` accept changes only through a pull request with these checks passed: `Hook Tests`, `Lint`, `Tests`, `Windows App`, `Analyze (csharp, none)`, and `CodeQL`. `develop` also requires `Build API Docs`, which does not run for `master`, so it must not be required there. When a job or the CodeQL matrix is renamed, change the branch protection too, or no pull request can be merged. Administrators can bypass it; do not do that without the user's explicit instruction.
 - The default `GITHUB_TOKEN` permission is read-only. A workflow that writes must declare its own `permissions`.
 

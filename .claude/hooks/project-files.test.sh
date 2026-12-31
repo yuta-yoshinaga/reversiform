@@ -1,85 +1,36 @@
 #!/usr/bin/env bash
+# The SDK project takes every source and resource file by itself. A list of its own could miss one again.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
-
-check_project_files() {
-  python3 -I - "$1" <<'PYTHON'
-import pathlib
-import subprocess
-import sys
+python3 -I - "$ROOT" <<'PY'
+import subprocess, sys
 import xml.etree.ElementTree as ET
-
-root = pathlib.Path(sys.argv[1])
-project = root / "ReversiForm/ReversiForm.csproj"
-try:
-    xml = ET.parse(project).getroot()
-except (OSError, ET.ParseError) as exc:
-    raise SystemExit(f"FAIL: cannot read project: {exc}")
-registered = set()
-for node in xml.iter():
-    tag = node.tag.rsplit("}", 1)[-1]
-    if tag not in {"Compile", "EmbeddedResource"}:
-        continue
-    include = node.attrib.get("Include", "").replace("/", "\\")
-    if include:
-        registered.add((tag, include))
-result = subprocess.run(
-    ["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "--", "ReversiForm"],
-    check=True, capture_output=True, text=True,
-)
-actual = set()
-for line in result.stdout.splitlines():
-    suffix = pathlib.PurePosixPath(line).suffix.lower()
-    if suffix == ".cs":
-        actual.add(("Compile", line.removeprefix("ReversiForm/").replace("/", "\\")))
-    elif suffix == ".resx":
-        actual.add(("EmbeddedResource", line.removeprefix("ReversiForm/").replace("/", "\\")))
-missing = sorted(path for tag, path in actual - registered)
-extra = sorted(path for tag, path in registered - actual)
-if missing or extra:
-    if missing:
-        print("FAIL: project files missing from csproj: " + ", ".join(missing))
-    if extra:
-        print("FAIL: csproj entries without project files: " + ", ".join(extra))
-    raise SystemExit(1)
-PYTHON
-}
-
-check_project_files "$ROOT"
-mkdir -p "$TMP/ReversiForm/Model"
-git -C "$TMP" init -q
-cat >"$TMP/ReversiForm/ReversiForm.csproj" <<'XML'
-<Project><ItemGroup><Compile Include="Model\A.cs" /><EmbeddedResource Include="Form.resx" /></ItemGroup></Project>
-XML
-cp "$TMP/ReversiForm/ReversiForm.csproj" "$TMP/baseline.csproj"
-printf 'class A {}\n' >"$TMP/ReversiForm/Model/A.cs"
-printf '<root />\n' >"$TMP/ReversiForm/Form.resx"
-git -C "$TMP" add .
-check_project_files "$TMP" || { echo 'FAIL: a matching project was refused'; exit 1; }
-
-expect_refused() {
-  if check_project_files "$TMP" >"$TMP/out" 2>&1; then echo "FAIL: accepted, expected: $1"; exit 1; fi
-  while IFS= read -r expected; do
-    grep -Fxq "$expected" "$TMP/out" || { echo "FAIL: wrong reason, expected: $expected"; cat "$TMP/out"; exit 1; }
-  done <<<"$1"
-}
-cp "$TMP/baseline.csproj" "$TMP/ReversiForm/ReversiForm.csproj"
-printf 'class B {}\n' >"$TMP/ReversiForm/Model/B.cs"
-expect_refused 'FAIL: project files missing from csproj: Model\B.cs'
-rm "$TMP/ReversiForm/Model/B.cs"
-
-cp "$TMP/baseline.csproj" "$TMP/ReversiForm/ReversiForm.csproj"
-printf '<root />\n' >"$TMP/ReversiForm/Model/B.resx"
-expect_refused 'FAIL: project files missing from csproj: Model\B.resx'
-rm "$TMP/ReversiForm/Model/B.resx"
-
-cp "$TMP/baseline.csproj" "$TMP/ReversiForm/ReversiForm.csproj"
-sed -i 's#<EmbeddedResource Include="Form.resx" />#<Compile Include="Form.resx" />#' "$TMP/ReversiForm/ReversiForm.csproj"
-expect_refused $'FAIL: project files missing from csproj: Form.resx\nFAIL: csproj entries without project files: Form.resx'
-
-cp "$TMP/baseline.csproj" "$TMP/ReversiForm/ReversiForm.csproj"
-sed -i 's#</ItemGroup>#<Compile Include="Ghost.cs" /></ItemGroup>#' "$TMP/ReversiForm/ReversiForm.csproj"
-expect_refused 'FAIL: csproj entries without project files: Ghost.cs'
+from pathlib import Path
+root = Path(sys.argv[1])
+project = ET.parse(root / 'ReversiForm/ReversiForm.csproj').getroot()
+assert project.attrib == {'Sdk': 'Microsoft.NET.Sdk'}, 'the app must be an SDK project'
+values = {node.tag: (node.text or '').strip() for group in project.iter('PropertyGroup') for node in group}
+listed = [ET.tostring(node, encoding='unicode').strip() for node in project.iter() if node.tag in ('Compile', 'EmbeddedResource')]
+assert not listed, f'files are listed by hand: {listed}'
+assert not {name for name in values if name.startswith('EnableDefault')}, 'the default files are turned off'
+for name, value in {
+    'OutputType': 'WinExe', 'UseWindowsForms': 'true', 'RuntimeIdentifier': 'win-x64', 'SelfContained': 'true',
+    'PublishSingleFile': 'true', 'IncludeNativeLibrariesForSelfExtract': 'true', 'ApplicationIcon': 'favicon.ico',
+    'Product': 'ReversiForm', 'IncludeSourceRevisionInInformationalVersion': 'false',
+}.items():
+    assert values.get(name) == value, f'{name} must be {value}, not {values.get(name)}'
+assert 'PublishTrimmed' not in values, 'Windows Forms does not support trimming'
+assert '2017 Yuta Yoshinaga' in values['Copyright']
+for name in ('Directory.Build.targets', 'tools/WinFormsBuildCheck', 'ReversiForm/App.config', 'ReversiForm/Properties/AssemblyInfo.cs'):
+    assert not (root / name).exists(), f'{name} belongs to .NET Framework'
+# Version 1 used the font of the system. .NET has another default, which makes the windows wider.
+program = (root / 'ReversiForm/Program.cs').read_text(encoding='utf-8-sig')
+order = [program.index(x) for x in ('SetHighDpiMode(HighDpiMode.DpiUnaware)', 'EnableVisualStyles()', 'SetCompatibleTextRenderingDefault(false)', 'SetDefaultFont(SystemFonts.DefaultFont)', 'Application.Run(new Reversi())')]
+assert order == sorted(order), order
+assert 'ApplicationConfiguration' not in program
+assert "GetMethod('ConfigureLook'" in (root / 'scripts/try-forms.ps1').read_text(), 'the pictures must show the look of the app'
+# Nothing may still speak of the old framework. The installer removes the old config, and its tests name it.
+old = subprocess.run(['git', '-C', str(root), 'grep', '-nIiE', r'4\.6\.1|net461|vswhere|\.NET Framework|NETFramework|AssemblyInfo\.cs|exe\.config', '--', '.', ':!.claude/hooks/*.test.sh', ':!installer/*.iss', ':!scripts/test-installer.ps1', ':!*.resx', ':!*.Designer.cs', ':!Doxygen/Doxyfile.doxy', ':!.gitignore'], capture_output=True, text=True)
+assert old.returncode == 1, 'the old framework is still named:\n' + old.stdout + old.stderr
+PY
 echo 'project files: ok'

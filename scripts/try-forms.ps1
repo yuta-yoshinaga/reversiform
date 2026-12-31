@@ -1,11 +1,13 @@
 # Play in the real windows with the keyboard, start again from the save, and take pictures.
-# Run it with Windows PowerShell, which uses the same .NET Framework as the app.
+# Run it with pwsh on the same .NET as the app. This tests the DLL; smoke-app.ps1 and test-installer.ps1 start the shipped exe.
 # It deletes the settings, the record and the save of the app, so it needs -Force outside of CI.
-param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$OutDir, [switch]$Force)
+param([Parameter(Mandatory)][string]$Dll, [Parameter(Mandatory)][string]$OutDir, [switch]$Force)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI -and -not $Force) { throw 'try-forms: this deletes your settings and your record; add -Force to run it' }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$app = [Reflection.Assembly]::LoadFrom((Resolve-Path $Exe).Path)
+$app = [Reflection.Assembly]::LoadFrom((Resolve-Path $Dll).Path)
+$programType = $app.GetType('ReversiForm.Program', $true)
+$programType.GetMethod('ConfigureLook', [Reflection.BindingFlags]'Static,NonPublic,Public').Invoke($null, @())
 $formType = $app.GetType('ReversiForm.Reversi', $true)
 $private = [Reflection.BindingFlags]'Instance,NonPublic,Public'
 $data = Join-Path $env:ProgramData 'Y.Y Magic\ReversiForm'

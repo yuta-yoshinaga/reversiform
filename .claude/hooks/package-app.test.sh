@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 fail(){ echo "FAIL $*"; exit 1; }
-app(){ rm -rf "$TMP/app"; mkdir "$TMP/app"; printf 'MZexe' >"$TMP/app/ReversiForm.exe"; printf '<c/>' >"$TMP/app/ReversiForm.exe.config"; }
+app(){ rm -rf "$TMP/app"; mkdir "$TMP/app"; printf 'MZexe' >"$TMP/app/ReversiForm.exe"; printf 'net' >"$TMP/app/DOTNET-LICENSE.txt"; printf 'others' >"$TMP/app/DOTNET-THIRD-PARTY-NOTICES.txt"; }
 package(){ rm -rf "$TMP/out"; bash "$ROOT/scripts/package-app.sh" "$TMP/app" "$1" "$TMP/out" >"$TMP/log" 2>&1; }
 refused(){ if package "$2"; then fail "accepted $1"; fi; [[ -s $TMP/log ]] || fail "no message for $1"; [[ -z $(ls -A "$TMP/out" 2>/dev/null) ]] || fail "left output for $1"; }
 
@@ -15,13 +15,16 @@ python3 -I - "$TMP/out/$zip" "$ROOT/LICENSE" <<'P' || fail 'zip content'
 import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
 d = 'ReversiForm-1.2.3/'
-assert sorted(z.namelist()) == [d + 'LICENSE', d + 'ReversiForm.exe', d + 'ReversiForm.exe.config'], z.namelist()
+assert sorted(z.namelist()) == [d + 'DOTNET-LICENSE.txt', d + 'DOTNET-THIRD-PARTY-NOTICES.txt', d + 'LICENSE', d + 'ReversiForm.exe'], z.namelist()
 assert z.read(d + 'ReversiForm.exe') == b'MZexe'
 assert z.read(d + 'LICENSE') == open(sys.argv[2], 'rb').read()
 P
 
 app; rm "$TMP/app/ReversiForm.exe"; refused 'a missing exe' 1.2.3
-app; rm "$TMP/app/ReversiForm.exe.config"; refused 'a missing config' 1.2.3
+# The exe holds .NET, so the terms of .NET go with it.
+app; rm "$TMP/app/DOTNET-LICENSE.txt"; refused 'a missing license of .NET' 1.2.3
+app; rm "$TMP/app/DOTNET-THIRD-PARTY-NOTICES.txt"; refused 'missing notices of .NET' 1.2.3
+app; : >"$TMP/app/ReversiForm.exe.config"; refused 'a config of .NET Framework' 1.2.3
 app; : >"$TMP/app/ReversiForm.exe"; refused 'an empty exe' 1.2.3
 app; printf 'text' >"$TMP/app/ReversiForm.exe"; refused 'an exe without the MZ mark' 1.2.3
 app; : >"$TMP/app/System.Resources.Extensions.dll"; refused 'an extra DLL' 1.2.3

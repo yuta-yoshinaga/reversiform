@@ -37,11 +37,15 @@
       "description": "Track the .NET SDK version",
       "managerFilePatterns": [
         "/^scripts\\/dotnet\\.sh$/",
-        "/^ReversiForm\\.Tests\\/ReversiForm\\.Tests\\.csproj$/"
+        "/^ReversiForm\\.Tests\\/ReversiForm\\.Tests\\.csproj$/",
+        "/^ReversiForm\\/ReversiForm\\.csproj$/",
+        "/^global\\.json$/"
       ],
       "matchStrings": [
         "sdk_version=(?<currentValue>\\d+\\.\\d+)",
-        "<TargetFramework>net(?<currentValue>\\d+\\.\\d+)</TargetFramework>"
+        "<TargetFramework>net(?<currentValue>\\d+\\.\\d+)</TargetFramework>",
+        "<TargetFramework>net(?<currentValue>\\d+\\.\\d+)-windows</TargetFramework>",
+        "\"version\": \"(?<currentValue>\\d+\\.\\d+)\\.100\""
       ],
       "datasourceTemplate": "docker",
       "depNameTemplate": "mcr.microsoft.com/dotnet/sdk"
@@ -71,6 +75,13 @@
       "minimumReleaseAge": null
     },
     {
+      "description": "The built-in manager must not update global.json independently",
+      "matchDepNames": [
+        "dotnet-sdk"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Update the Doxygen release",
       "matchDepNames": [
         "doxygen/doxygen"
@@ -88,16 +99,6 @@
       ],
       "groupName": "release actions",
       "groupSlug": "release-actions"
-    },
-    {
-      "description": "Newer versions reject net461, the target of the check-only project",
-      "matchManagers": [
-        "nuget"
-      ],
-      "matchPackageNames": [
-        "System.Resources.Extensions"
-      ],
-      "enabled": false
     }
   ]
 }
