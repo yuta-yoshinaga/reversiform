@@ -486,6 +486,7 @@ namespace ReversiForm
 		private void buttonSave_Click(object sender, EventArgs e)
 		{
 			this.loadSettingForm();
+			this.DialogResult = DialogResult.OK;
 			this.Close();
 		}
 
