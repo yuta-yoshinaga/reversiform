@@ -69,11 +69,15 @@ $area = [Windows.Forms.Screen]::FromControl($form).WorkingArea
 Assert ($area.Contains($form.Bounds)) "the window $($form.Bounds) fits on the screen $area"
 $square = (Get-Field $form 'tableLayoutPanel1').GetControlFromPosition(4, 4)
 $old = $square.Image
+[void]$old.GetPixel(0, 0)
 Send-Key $form Up 3
 Save-Picture $form 'cursor'
+Assert (-not [object]::ReferenceEquals($old, $square.Image)) 'the square has a new picture'
+# PowerShell hides the errors of properties, so call a method.
 $freed = $false
-try { [void]$old.Width } catch { $freed = $true }
-Assert ($freed -and $square.Image.Width -gt 0) 'the old picture of a square is freed'
+try { [void]$old.GetPixel(0, 0) } catch { $freed = $true }
+Assert $freed 'the old picture of a square is freed'
+[void]$square.Image.GetPixel(0, 0)
 Send-Key $form Enter
 Wait-Until { (Get-Field $form 'movesTextBox').Text.StartsWith('1e3 2') -and (Test-Idle $form) } 'the answer of the CPU'
 $moves = (Get-Field $form 'movesTextBox').Text
