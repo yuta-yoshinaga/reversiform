@@ -7,8 +7,6 @@ namespace ReversiForm.Tests
 	/// <summary>
 	/// Board rules of MyReversi. The expected boards are written by hand:
 	/// '.' empty, 'B' black, 'W' white. They are not taken from ReversiConst.
-	/// Known bug: checkPara accepts the board size itself as a coordinate, so the
-	/// square just beyond the board is not tested here. Add it when that is fixed.
 	/// </summary>
 	public class MyReversiTest
 	{
@@ -154,6 +152,69 @@ namespace ReversiForm.Tests
 				"......",
 			}, Board(game, 6));
 			Assert.Equal(0, game.getHistoryCnt());
+		}
+
+		[Theory]
+		[InlineData(20, 0)]
+		[InlineData(0, 20)]
+		[InlineData(-1, 0)]
+		[InlineData(0, -1)]
+		public void SquaresOutsideTheLargestBoardAreRefused(int y, int x)
+		{
+			var game = new MyReversi(20, 20);
+
+			Assert.Equal(-1, game.getMasuSts(y, x));
+			Assert.Equal(-1, game.getMasuStsOld(y, x));
+			Assert.Equal(0, game.getMasuStsEna(Black, y, x));
+			Assert.Equal(-1, game.getMasuStsCnt(Black, y, x));
+			Assert.Equal(0, game.getPassEna(Black, y, x));
+			Assert.Null(game.getPointAnz(Black, y, x));
+			Assert.Equal(-1, game.setMasuSts(Black, y, x));
+		}
+
+		[Fact]
+		public void TheLastSquareIsOnTheBoard()
+		{
+			var game = new MyReversi(20, 20);
+			game.setMasuStsForcibly(White, 19, 19);
+
+			Assert.Equal(White, game.getMasuSts(19, 19));
+			Assert.Equal(None, game.getMasuStsOld(19, 19));
+			Assert.Equal(0, game.getMasuStsCnt(Black, 19, 19));
+			Assert.NotNull(game.getPointAnz(Black, 19, 19));
+		}
+
+		[Fact]
+		public void ListsEndAtTheNumberOfSquares()
+		{
+			var game = new MyReversi(20, 20);
+
+			Assert.NotNull(game.getPoint(Black, 399));
+			Assert.Null(game.getPoint(Black, 400));
+			Assert.NotNull(game.getHistory(399));
+			Assert.Null(game.getHistory(400));
+		}
+
+		[Fact]
+		public void MovesLeftFromALargerBoardAreRefused()
+		{
+			var game = new MyReversi(10, 20);
+			Assert.Contains("6,4", Moves(game, Black));
+			game.setMasuCnt(6);
+
+			Assert.Equal(-1, game.setMasuSts(Black, 6, 4));
+			Assert.Equal(0, game.getHistoryCnt());
+		}
+
+		[Fact]
+		public void TheLargestBoardSizeIsAllowed()
+		{
+			var game = NewGame();
+
+			Assert.Equal(0, game.setMasuCnt(20));
+			Assert.Equal(20, game.mMasuCnt);
+			Assert.Equal(-1, game.setMasuCnt(21));
+			Assert.Equal(20, game.mMasuCnt);
 		}
 
 		[Fact]
