@@ -19,6 +19,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace ReversiForm
 {
@@ -34,6 +35,8 @@ namespace ReversiForm
 		public delegate void DrawSingle(int y, int x, int sts, int bk, string text);
 		public delegate void CurColMsg(string text);
 		public delegate void CurStsMsg(string text);
+		public delegate void LastMove(int y, int x);
+		public delegate void Moves(string text, bool canUndo);
 		#endregion
 
 		#region メンバ変数
@@ -51,6 +54,11 @@ namespace ReversiForm
 		private CurColMsg _curColMsg = null;					//!< 現在の色メッセージコールバック
 		private CurStsMsg _curStsMsg = null;					//!< 現在のステータスメッセージコールバック
 		private System.Random r = new System.Random();			//!< 乱数
+		private readonly object _playLock = new object();		//!< プレイ、待った、リセット排他制御
+		private int _mUndone = 0;								//!< 待った使用フラグ
+		private volatile int _mResetPending = 0;				//!< リセット待ち数
+		private LastMove _lastMove = null;						//!< 最後の着手通知コールバック
+		private Moves _moves = null;							//!< 手順通知コールバック
 		#endregion
 
 		#region プロパティ
@@ -99,6 +107,10 @@ namespace ReversiForm
 			get { return _mPlayLock; }
 			set { _mPlayLock = value; }
 		}
+		public int mResetPending { get { return _mResetPending; } }
+		public int mUndone { get { return _mUndone; } set { _mUndone = value; } }
+		public LastMove lastMove { get { return _lastMove; } set { _lastMove = value; } }
+		public Moves moves { get { return _moves; } set { _moves = value; } }
 		public ViewMsgDlg viewMsgDlg
 		{
 			get { return _viewMsgDlg; }
@@ -166,13 +178,36 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		public void reversiPlay(int y, int x)
 		{
+			// *** 打っている間のクリックは、待たせずに捨てる *** //
+			if (this.mPlayLock == 1 || !Monitor.TryEnter(this._playLock, 0)) return;
+			try
+			{
+				this.mPlayLock = 1;
+				this.reversiPlayMain(y, x);
+				if (this.mResetPending == 0) this.sendMoves();
+			}
+			finally
+			{
+				this.mPlayLock = 0;
+				Monitor.Exit(this._playLock);
+			}
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			リバーシプレイ本体
+		///	@fn				void reversiPlayMain(int y, int x)
+		///	@param[in]		int y			Y座標
+		///	@param[in]		int x			X座標
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void reversiPlayMain(int y, int x)
+		{
 			int update = 0;
 			int cpuEna = 0;
 			int tmpCol = this.mCurColor;
 			int pass = 0;
 
-			if(this.mPlayLock == 1) return;
-			this.mPlayLock = 1;
 			if (this.mReversi.getColorEna(this.mCurColor) == 0) {
 				if (this.mReversi.setMasuSts(this.mCurColor, y, x) == 0) {
 					if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) this.mReversi.AnalysisReversi(this.mPassEnaB, this.mPassEnaW);
@@ -181,6 +216,7 @@ namespace ReversiForm
 						this.execMessage(ReversiConst.LC_MSG_ERASE_INFO_ALL, null);
 					}
 					this.sendDrawMsg(y, x);												// 描画
+					this.sendLastMove();
 					this.drawUpdate(ReversiConst.DEF_ASSIST_OFF);						// その他コマ描画
 					if (this.mReversi.getGameEndSts() == 0) {
 						if (tmpCol == ReversiConst.REVERSI_STS_BLACK) tmpCol = ReversiConst.REVERSI_STS_WHITE;
@@ -197,7 +233,7 @@ namespace ReversiForm
 							this.reversiPlayPass(tmpCol);
 							pass = 1;
 						}
-					} else {
+					} else if (this.mResetPending == 0) {
 						// *** ゲーム終了メッセージ *** //
 						this.reversiPlayEnd();
 					}
@@ -222,7 +258,7 @@ namespace ReversiForm
 						this.reversiPlayPass(tmpCol);
 						pass = 1;
 					}
-				} else {
+				} else if (this.mResetPending == 0) {
 					// *** ゲーム終了メッセージ *** //
 					this.reversiPlayEnd();
 				}
@@ -242,9 +278,6 @@ namespace ReversiForm
 				}
 				System.Threading.Thread.Sleep(waitTime);
 				this.reversiPlaySub(cpuEna, tmpCol);
-				this.mPlayLock = 0;
-			}else{
-				this.mPlayLock = 0;
 			}
 		}
 
@@ -262,6 +295,7 @@ namespace ReversiForm
 		{
 			int ret;
 			for (; ;) {
+				if (this.mResetPending != 0) break;
 				ret = this.reversiPlayCpu(tmpCol, cpuEna);
 				cpuEna = 0;
 				if (ret == 1) {
@@ -271,7 +305,7 @@ namespace ReversiForm
 							this.reversiPlayPass(this.mCurColor);
 							cpuEna = 1;
 						}
-					} else {
+					} else if (this.mResetPending == 0) {
 						// *** ゲーム終了メッセージ *** //
 						this.reversiPlayEnd();
 					}
@@ -293,6 +327,7 @@ namespace ReversiForm
 			if (this.mGameEndSts == 0) {
 				this.mGameEndSts = 1;
 				var waitTime = this.gameEndAnimExec();					// 終了アニメ実行
+				if (this.mResetPending != 0) return;
 				this.mPlayLock = 1;		
 				System.Threading.Thread.Sleep(waitTime);
 				// *** ゲーム終了メッセージ *** //
@@ -316,6 +351,7 @@ namespace ReversiForm
 					else tmpMsg2 = "プレイヤー2の勝ちです。";
 				}
 				msgStr = tmpMsg1 + tmpMsg2;
+				this.sendLastMove();
 				this.ViewMsgDlgLocal("ゲーム終了", msgStr);
 
 				if (this.mSetting.mEndAnim == ReversiConst.DEF_END_ANIM_ON) {
@@ -338,6 +374,7 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		public void reversiPlayPass(int color)
 		{
+			if (this.mResetPending != 0) return;
 			// *** パスメッセージ *** //
 			if (this.mSetting.mMode == ReversiConst.DEF_MODE_ONE) {
 				if (color == this.mCurColor) this.ViewMsgDlgLocal("", "あなたはパスです。");
@@ -370,7 +407,7 @@ namespace ReversiForm
 					// *** CPU対戦 *** //
 					int pCnt = this.mReversi.getPointCnt(color);
 					ReversiPoint pInfo = this.mReversi.getPoint(color, r.Next(pCnt));
-					if (pInfo != null) {
+					if (pInfo != null && this.mResetPending == 0) {
 						setY = pInfo.y;
 						setX = pInfo.x;
 						if (this.mSetting.mType != ReversiConst.DEF_TYPE_EASY) {	// 強いコンピューター
@@ -587,9 +624,10 @@ namespace ReversiForm
 							}
 						}
 
-						if (this.mReversi.setMasuSts(color, setY, setX) == 0) {
+						if (this.mResetPending == 0 && this.mReversi.setMasuSts(color, setY, setX) == 0) {
 							if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) this.mReversi.AnalysisReversi(this.mPassEnaB, this.mPassEnaW);
 							this.sendDrawMsg(setY, setX);							// 描画
+							this.sendLastMove();
 							update = 1;
 						}
 					}
@@ -661,6 +699,7 @@ namespace ReversiForm
 				// *** メッセージ送信 *** //
 				this.execMessage(ReversiConst.LC_MSG_ERASE_INFO_ALL, null);
 			}
+			this.sendLastMove();
 			// *** メッセージ送信 *** //
 			this.execMessage(ReversiConst.LC_MSG_CUR_COL, null);
 			// *** メッセージ送信 *** //
@@ -677,6 +716,23 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		public void reset()
 		{
+			Interlocked.Increment(ref this._mResetPending);
+			lock (this._playLock)
+			{
+				Interlocked.Decrement(ref this._mResetPending);
+				this.resetMain();
+			}
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			リセット本体
+		///	@fn				void resetMain()
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void resetMain()
+		{
+			this.mUndone = 0;
 			this.mPassEnaB = 0;
 			this.mPassEnaW = 0;
 			if (this.mSetting.mGameSpd == ReversiConst.DEF_GAME_SPD_FAST) {
@@ -711,10 +767,99 @@ namespace ReversiForm
 			this.mGameEndSts = 0;
 
 			this.drawUpdateForcibly(this.mSetting.mAssist);
+			this.sendMoves();
 
 			// *** 終了通知 *** //
 			// *** メッセージ送信 *** //
 			this.execMessage(ReversiConst.LC_MSG_DRAW_END, null);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			待ったのあとに残す手数を取得
+		///	@fn				int movesToKeep()
+		///	@return			残す手数 -1 : 待ったできない
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		public int movesToKeep()
+		{
+			if (this.mGameEndSts != 0) return -1;
+			int count = this.mReversi.getHistoryCnt();
+			if (count == 0) return -1;
+			if (this.mSetting.mMode == ReversiConst.DEF_MODE_TWO) return count - 1;
+			for (int i = count - 1; i >= 0; i--) if (this.mReversi.getHistory(i).color == this.mSetting.mPlayer) return i;
+			return -1;
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			待った
+		///	@fn				void undo()
+		///	@return			ありません
+		////////////////////////////////////////////////////////////////////////////////
+		public void undo()
+		{
+			if (this.mPlayLock == 1 || !Monitor.TryEnter(this._playLock, 0)) return;
+			try
+			{
+				int keep = this.movesToKeep();
+				if (keep < 0) return;
+				var history = new List<Tuple<int, int, int>>();
+				for (int i = 0; i < keep; i++)
+				{
+					ReversiHistory item = this.mReversi.getHistory(i);
+					history.Add(Tuple.Create(item.color, item.point.y, item.point.x));
+				}
+				int takenBackColor = this.mReversi.getHistory(keep).color;
+				this.mReversi.reset();
+				this.mPassEnaB = this.mPassEnaW = 0;
+				foreach (var move in history)
+				{
+					this.mReversi.setMasuSts(move.Item1, move.Item2, move.Item3);
+					if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) this.mReversi.AnalysisReversi(this.mPassEnaB, this.mPassEnaW);
+				}
+				this.mCurColor = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE ? this.mSetting.mPlayer : takenBackColor;
+				this.mUndone = 1;
+				this.drawUpdateForcibly(this.mSetting.mAssist);
+				this.sendMoves();
+			}
+			finally
+			{
+				this.mPlayLock = 0;
+				Monitor.Exit(this._playLock);
+			}
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			手順を通知
+		///	@fn				void sendMoves()
+		///	@return			ありません
+		////////////////////////////////////////////////////////////////////////////////
+		public void sendMoves()
+		{
+			if (this._moves == null) return;
+			var entries = new List<string>();
+			for (int i = 0; i < this.mReversi.getHistoryCnt(); i++)
+			{
+				ReversiHistory item = this.mReversi.getHistory(i);
+				entries.Add(item.color.ToString() + (char)('a' + item.point.x) + (item.point.y + 1).ToString());
+			}
+			this._moves(string.Join(" ", entries), this.movesToKeep() >= 0);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			最後の着手を通知
+		///	@fn				void sendLastMove()
+		///	@return			ありません
+		////////////////////////////////////////////////////////////////////////////////
+		public void sendLastMove()
+		{
+			if (this._lastMove == null) return;
+			int count = this.mReversi.getHistoryCnt();
+			if (count == 0 || (this.mGameEndSts != 0 && this.mSetting.mEndAnim == ReversiConst.DEF_END_ANIM_ON)) this._lastMove(-1, -1);
+			else
+			{
+				ReversiPoint point = this.mReversi.getHistory(count - 1).point;
+				this._lastMove(point.y, point.x);
+			}
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -758,6 +903,7 @@ namespace ReversiForm
 				wEnd = 0;
 				for (var i = 0; i < this.mSetting.mMasuCnt; i++) {
 					for (var j = 0; j < this.mSetting.mMasuCnt; j++) {
+						if (this.mResetPending != 0) return ret;
 						if (bCnt2 < bCnt) {
 							bCnt2++;
 							this.mReversi.setMasuStsForcibly(ReversiConst.REVERSI_STS_BLACK, i, j);
