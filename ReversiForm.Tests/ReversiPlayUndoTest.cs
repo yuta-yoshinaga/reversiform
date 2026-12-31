@@ -248,6 +248,25 @@ namespace ReversiForm.Tests
 		}
 
 		[Fact]
+		public void TheMarkIsGoneBeforeTheEndAnimation()
+		{
+			var play = Game(TwoPlayers);
+			play.mSetting.mEndAnim = 1;
+			play.mSetting.mEndDrawInterVal = 0;
+			play.mSetting.mEndInterVal = 0;
+			PlayFirstLegal(play);
+			var mark = (y: 0, x: 0);
+			var marksWhileDrawing = new List<(int y, int x)>();
+			play.lastMove = (y, x) => mark = (y, x);
+			play.drawSingle = (y, x, sts, bk, text) => marksWhileDrawing.Add(mark);
+
+			play.reversiPlayEnd();
+
+			Assert.NotEmpty(marksWhileDrawing);
+			Assert.All(marksWhileDrawing, m => Assert.Equal((-1, -1), m));
+		}
+
+		[Fact]
 		public void AResetDuringTheTurnOfTheCpuStopsIt()
 		{
 			var play = Game(AgainstCpu);
