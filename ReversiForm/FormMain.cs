@@ -59,6 +59,7 @@ namespace ReversiForm
 		private int lastMoveY = -1;											//!< 最後に置いたコマのY座標
 		private int lastMoveX = -1;											//!< 最後に置いたコマのX座標
 		private ReversiRecord m_Record = new ReversiRecord();				//!< 戦績
+		private List<Tuple<int, int, int>> unsavedResults = new List<Tuple<int, int, int>>();	//!< 保存できていない結果 (勝者、プレイヤー、強さ)
 		private ReversiCursor keyboardCursor = new ReversiCursor();			//!< キーボードカーソル
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -227,8 +228,9 @@ namespace ReversiForm
 		}
 
 		/// @brief XMLファイルを保存します。書きかけで終わっても、前のファイルが残ります。
-		/// @fn void SaveXmlFile<T>(string path, T value)
-		private void SaveXmlFile<T>(string path, T value)
+		/// @fn bool SaveXmlFile<T>(string path, T value)
+		/// @return 保存が成功したかどうか
+		private bool SaveXmlFile<T>(string path, T value)
 		{
 			string temp = path + ".tmp";
 			try
@@ -239,10 +241,12 @@ namespace ReversiForm
 				}
 				if (File.Exists(path)) File.Replace(temp, path, null);
 				else File.Move(temp, path);
+				return true;
 			}
 			catch (Exception ex)
 			{
 				System.Console.WriteLine("SaveXmlFile() : " + ex.Message);
+				return false;
 			}
 		}
 
@@ -272,10 +276,17 @@ namespace ReversiForm
 		{
 			this.SaveGame();
 			if (player == 0) return;
+			this.unsavedResults.Add(Tuple.Create(winner, player, level));
 			// *** 別の窓が加えた結果を消さないように、読み直してから加える *** //
-			this.m_Record = this.LoadXmlFile<ReversiRecord>(this.GetDataPath("Record.xml")) ?? this.m_Record;
-			this.m_Record.add(winner, player, level);
-			this.SaveXmlFile(this.GetDataPath("Record.xml"), this.m_Record);
+			// 保存失敗分を次の機会に再試行する。
+			ReversiRecord record = this.LoadXmlFile<ReversiRecord>(this.GetDataPath("Record.xml"));
+			if (record != null)
+			{
+				foreach (Tuple<int, int, int> result in this.unsavedResults) record.add(result.Item1, result.Item2, result.Item3);
+				this.m_Record = record;
+			}
+			else this.m_Record.add(winner, player, level);
+			if (this.SaveXmlFile(this.GetDataPath("Record.xml"), this.m_Record)) this.unsavedResults.Clear();
 			Invoke(new Action(this.UpdateWindowTitle));
 		}
 
