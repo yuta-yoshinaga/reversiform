@@ -36,6 +36,9 @@ namespace ReversiForm
 	{
 		#region メンバ変数
 		private ReversiSetting _mSetting;						//!< リバーシ設定クラス
+		/// @brief やや強いCPUの選択肢です。
+		/// @fn RadioButton _radioButtonTypeFair
+		private RadioButton _radioButtonTypeFair;
 		#endregion
 
 		#region プロパティ
@@ -57,8 +60,31 @@ namespace ReversiForm
 		public SettingForm(ReversiSetting mSetting)
 		{
 			InitializeComponent();
+			this.configureTypeControls();
 			this.mSetting = mSetting;
 			this.reflectSettingForm();
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			CPU強さの選択肢を配置します
+		///	@fn				void configureTypeControls()
+		///	@return			ありません
+		////////////////////////////////////////////////////////////////////////////////
+		private void configureTypeControls()
+		{
+			this._radioButtonTypeFair = new RadioButton();
+			this._radioButtonTypeFair.AutoSize = true;
+			this._radioButtonTypeFair.Text = "やや強い";
+			this._radioButtonTypeFair.UseVisualStyleBackColor = true;
+			this._radioButtonTypeFair.TabIndex = this.radioButtonType2.TabIndex + 1;
+			this._radioButtonTypeFair.Font = this.radioButtonType2.Font;
+			this._radioButtonTypeFair.Location = new Point(this.radioButtonType2.Right + 6, this.radioButtonType2.Top);
+			this.groupBoxType.Controls.Add(this._radioButtonTypeFair);
+			this.radioButtonType3.Location = new Point(this._radioButtonTypeFair.Left + this._radioButtonTypeFair.PreferredSize.Width + 6, this.radioButtonType3.Top);
+			this.groupBoxType.Width = this.radioButtonType3.Right + 10;
+			this.groupBoxType.Location = new Point(this.groupBoxMode.Right + 10, this.groupBoxMode.Top);
+			this.groupBoxPlayer.Location = new Point(this.groupBoxType.Right + 10, this.groupBoxType.Top);
+			this.ClientSize = new Size(Math.Max(this.ClientSize.Width, this.groupBoxPlayer.Right + 12), this.ClientSize.Height);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -83,24 +109,10 @@ namespace ReversiForm
 				radioButtonMode2.Checked = true;
 			}
 			// *** 現在のタイプ *** //
-			if(mSetting.mType == ReversiConst.DEF_TYPE_EASY)
-			{
-				radioButtonType1.Checked = true;
-				radioButtonType2.Checked = false;
-				radioButtonType3.Checked = false;
-			}
-			else if(mSetting.mType == ReversiConst.DEF_TYPE_NOR)
-			{
-				radioButtonType1.Checked = false;
-				radioButtonType2.Checked = true;
-				radioButtonType3.Checked = false;
-			}
-			else
-			{
-				radioButtonType1.Checked = false;
-				radioButtonType2.Checked = false;
-				radioButtonType3.Checked = true;
-			}
+			radioButtonType1.Checked = mSetting.mType == ReversiConst.DEF_TYPE_EASY;
+			radioButtonType2.Checked = mSetting.mType == ReversiConst.DEF_TYPE_NOR;
+			this._radioButtonTypeFair.Checked = mSetting.mType == ReversiConst.DEF_TYPE_FAIR;
+			radioButtonType3.Checked = mSetting.mType == ReversiConst.DEF_TYPE_HARD;
 			// *** プレイヤーの色 *** //
 			if(mSetting.mPlayer == ReversiConst.REVERSI_STS_BLACK)
 			{
@@ -264,6 +276,7 @@ namespace ReversiForm
 			// *** 現在のタイプ *** //
 			if(radioButtonType1.Checked == true)			mSetting.mType = ReversiConst.DEF_TYPE_EASY;
 			else if(radioButtonType2.Checked == true)		mSetting.mType = ReversiConst.DEF_TYPE_NOR;
+			else if(this._radioButtonTypeFair.Checked == true)	mSetting.mType = ReversiConst.DEF_TYPE_FAIR;
 			else											mSetting.mType = ReversiConst.DEF_TYPE_HARD;
 			// *** プレイヤーの色 *** //
 			if(radioButtonPlayer1.Checked == true)			mSetting.mPlayer = ReversiConst.REVERSI_STS_BLACK;
