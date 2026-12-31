@@ -59,9 +59,14 @@
     <Compile Include="Model\ReversiAnz.cs" />
     <Compile Include="Model\ReversiConst.cs" />
     <Compile Include="Model\ReversiHistory.cs" />
+    <Compile Include="Model\ReversiSearch.cs" />
     <Compile Include="Model\ReversiPlay.cs" />
+    <Compile Include="Model\ReversiRecord.cs" />
+    <Compile Include="Model\ReversiSave.cs" />
     <Compile Include="Model\ReversiPoint.cs" />
     <Compile Include="Model\ReversiSetting.cs" />
+    <Compile Include="Model\ReversiCursor.cs" />
+    <Compile Include="Model\ReversiTheme.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SettingForm.cs">

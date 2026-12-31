@@ -43,12 +43,23 @@ namespace ReversiForm
 		delegate void DrawSingleDelegate(int y, int x, int sts, int bk, string text);
 		delegate void CurColMsgDelegate(string text);
 		delegate void CurStsMsgDelegate(string text);
+		delegate void MovesDelegate(string text, bool canUndo);
+		delegate void LastMoveDelegate(int y, int x);
 		delegate void Reversi_ResizeEndDelegate(object sender, EventArgs e);
 
 		public ReversiSetting m_AppSettings;								//!< アプリ設定
 		public ReversiPlay m_ReversiPlay;									//!< リバーシ本体
 		private static System.Timers.Timer aTimer;							//!< タイマー
 		private Size oldSize;												//!< リサイズ前のサイズ
+		private Button undoButton;											//!< 待ったボタン
+		private TextBox movesTextBox;										//!< 棋譜
+		private int[,] drawSts = new int[ReversiConst.DEF_MASU_CNT_MAX_VAL, ReversiConst.DEF_MASU_CNT_MAX_VAL];			//!< 描いたステータス
+		private int[,] drawBk = new int[ReversiConst.DEF_MASU_CNT_MAX_VAL, ReversiConst.DEF_MASU_CNT_MAX_VAL];			//!< 描いた背景
+		private string[,] drawText = new string[ReversiConst.DEF_MASU_CNT_MAX_VAL, ReversiConst.DEF_MASU_CNT_MAX_VAL];	//!< 描いたテキスト
+		private int lastMoveY = -1;											//!< 最後に置いたコマのY座標
+		private int lastMoveX = -1;											//!< 最後に置いたコマのX座標
+		private ReversiRecord m_Record = new ReversiRecord();				//!< 戦績
+		private ReversiCursor keyboardCursor = new ReversiCursor();			//!< キーボードカーソル
 
 		////////////////////////////////////////////////////////////////////////////////
 		///	@brief			コンストラクタ
@@ -61,6 +72,23 @@ namespace ReversiForm
 		public Reversi()
 		{
 			InitializeComponent();
+			this.undoButton = new Button();
+			this.undoButton.Text = "UNDO";
+			this.undoButton.Dock = DockStyle.Fill;
+			this.undoButton.Enabled = false;
+			this.undoButton.Click += this.undoButton_Click;
+			this.tableLayoutPanel2.ColumnCount = 3;
+			this.tableLayoutPanel2.ColumnStyles.Clear();
+			this.tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.333F));
+			this.tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.333F));
+			this.tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.334F));
+			this.tableLayoutPanel2.Controls.Add(this.undoButton, 1, 0);
+			this.tableLayoutPanel2.SetColumn(this.button2, 2);
+			this.movesTextBox = new TextBox();
+			this.movesTextBox.ReadOnly = true;
+			this.movesTextBox.Multiline = false;
+			this.movesTextBox.TabStop = false;
+			this.Controls.Add(this.movesTextBox);
 			oldSize.Width = 0;
 			oldSize.Height = 0;
 
@@ -80,8 +108,17 @@ namespace ReversiForm
 				this.m_ReversiPlay.drawSingle = this.DrawSingle;
 				this.m_ReversiPlay.curColMsg = this.CurColMsg;
 				this.m_ReversiPlay.curStsMsg = this.CurStsMsg;
+				this.m_ReversiPlay.moves = this.MovesMsg;
+				this.m_ReversiPlay.lastMove = this.LastMoveMsg;
+				this.m_ReversiPlay.gameResult = this.GameResultMsg;
+				this.m_Record = this.LoadXmlFile<ReversiRecord>(this.GetDataPath("Record.xml")) ?? new ReversiRecord();
+				this.applyTheme();
 				this.appInit();
-				Task newTask = new Task( () => { this.m_ReversiPlay.reset(); } );
+				ReversiSave save = this.LoadXmlFile<ReversiSave>(this.GetDataPath("Save.xml"));
+				this.UpdateWindowTitle();
+				// *** Taskの描画がウィンドウより先に来ないように、先に作っておく *** //
+				if (!this.IsHandleCreated) this.CreateHandle();
+				Task newTask = new Task(() => { if (!this.m_ReversiPlay.restore(save)) this.m_ReversiPlay.reset(); });
 				newTask.Start();
 			}
 			catch (Exception ex)
@@ -158,6 +195,158 @@ namespace ReversiForm
 			return ret;
 		}
 
+		/// @brief アプリデータファイルのパスを取得します。
+		/// @fn string GetDataPath(string name)
+		private string GetDataPath(string name)
+		{
+			return System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm\\" + name;
+		}
+
+		/// @brief XMLファイルを読み込みます。
+		/// @fn T LoadXmlFile<T>(string path)
+		private T LoadXmlFile<T>(string path) where T : class
+		{
+			if (!File.Exists(path)) return null;
+			try
+			{
+				using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+				{
+					return (T)new XmlSerializer(typeof(T)).Deserialize(stream);
+				}
+			}
+			catch (Exception ex)
+			{
+				// *** 壊れたファイルは無いものとして扱う *** //
+				System.Console.WriteLine("LoadXmlFile() : " + ex.Message);
+				return null;
+			}
+		}
+
+		/// @brief XMLファイルを保存します。書きかけで終わっても、前のファイルが残ります。
+		/// @fn void SaveXmlFile<T>(string path, T value)
+		private void SaveXmlFile<T>(string path, T value)
+		{
+			string temp = path + ".tmp";
+			try
+			{
+				using (FileStream stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+				{
+					new XmlSerializer(typeof(T)).Serialize(stream, value);
+				}
+				if (File.Exists(path)) File.Replace(temp, path, null);
+				else File.Move(temp, path);
+			}
+			catch (Exception ex)
+			{
+				System.Console.WriteLine("SaveXmlFile() : " + ex.Message);
+			}
+		}
+
+		/// @brief 対局の続きを保存します。続きが無ければファイルを消します。
+		/// @fn void SaveGame()
+		private void SaveGame()
+		{
+			ReversiSave save = this.m_ReversiPlay.getSave();
+			if (save != null)
+			{
+				this.SaveXmlFile(this.GetDataPath("Save.xml"), save);
+				return;
+			}
+			try
+			{
+				File.Delete(this.GetDataPath("Save.xml"));
+			}
+			catch (Exception ex)
+			{
+				System.Console.WriteLine("SaveGame() : " + ex.Message);
+			}
+		}
+
+		/// @brief 対局結果を戦績に加えてタイトルを更新します。
+		/// @fn void GameResultMsg(int winner, int player, int level)
+		private void GameResultMsg(int winner, int player, int level)
+		{
+			this.SaveGame();
+			if (player == 0) return;
+			this.m_Record.add(winner, player, level);
+			this.SaveXmlFile(this.GetDataPath("Record.xml"), this.m_Record);
+			Invoke(new Action(this.UpdateWindowTitle));
+		}
+
+		/// @brief 現在の戦績をタイトルに表示します。
+		/// @fn void UpdateWindowTitle()
+		private void UpdateWindowTitle()
+		{
+			string[] names = { "弱い", "普通", "強い", "やや強い" };
+			int type = this.m_AppSettings.mType;
+			string title = "Reversi";
+			if (this.m_AppSettings.mMode == ReversiConst.DEF_MODE_ONE && type >= 0 && type < names.Length)
+			{
+				title += " - " + names[type] + " " + this.m_Record.getWin(type) + "勝 " + this.m_Record.getDraw(type) + "分 " + this.m_Record.getLose(type) + "敗";
+			}
+			this.Text = title;
+		}
+
+		/// @brief 設定テーマをウィンドウ部品に反映します。
+		/// @fn void applyTheme()
+		private void applyTheme()
+		{
+			ReversiTheme theme = ReversiTheme.get(this.m_AppSettings.mTheme);
+			this.BackColor = theme.window;
+			this.label1.ForeColor = theme.text;
+			this.label2.ForeColor = theme.text;
+			Button[] buttons = { this.button1, this.button2, this.undoButton };
+			foreach (Button button in buttons)
+			{
+				button.ForeColor = theme.text;
+				button.BackColor = theme.button;
+				button.UseVisualStyleBackColor = this.m_AppSettings.mTheme == 0;
+			}
+			this.movesTextBox.BackColor = theme.button;
+			this.movesTextBox.ForeColor = theme.text;
+		}
+
+		/// @brief キーボード操作を処理します。
+		/// @fn bool ProcessCmdKey(ref Message msg, Keys keyData)
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			Keys key = keyData & Keys.KeyCode;
+			if (key == Keys.Tab)
+			{
+				this.HideKeyboardCursor();
+				return base.ProcessCmdKey(ref msg, keyData);
+			}
+			if (key == Keys.Escape)
+			{
+				this.HideKeyboardCursor();
+				return true;
+			}
+			if (key == Keys.Z && (keyData & Keys.Control) == Keys.Control && this.undoButton.Enabled)
+			{
+				this.undoButton.PerformClick();
+				return true;
+			}
+			if (key == Keys.F2)
+			{
+				this.button1.PerformClick();
+				return true;
+			}
+			if (this.movesTextBox.Focused) return base.ProcessCmdKey(ref msg, keyData);
+			if (key == Keys.Up || key == Keys.Down || key == Keys.Left || key == Keys.Right)
+			{
+				int dy = key == Keys.Up ? -1 : key == Keys.Down ? 1 : 0;
+				int dx = key == Keys.Left ? -1 : key == Keys.Right ? 1 : 0;
+				this.MoveKeyboardCursor(dy, dx);
+				return true;
+			}
+			if (this.keyboardCursor.visible && (key == Keys.Enter || key == Keys.Space))
+			{
+				this.PlaySquare(this.keyboardCursor.y, this.keyboardCursor.x);
+				return true;
+			}
+			return base.ProcessCmdKey(ref msg, keyData);
+		}
+
 		////////////////////////////////////////////////////////////////////////////////
 		///	@brief			アプリ初期化
 		///	@fn				void appInit()
@@ -168,28 +357,35 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		public void appInit()
 		{
-			// *** tableLayoutPanelの最適化 *** //
-			Size formSize = this.Size;
-			Size tblSize = this.tableLayoutPanel1.Size;
-			int startX = 45;
-			int startY = 45;
-			// *** 各種オフセットを設定 *** //
-			formSize.Height  = this.label1.Top;
-			formSize.Height -= startX << 1;
-			formSize.Width  -= startY << 1;
-			int refSize = formSize.Height;
-			if (formSize.Width < refSize) refSize = formSize.Width;
-			double tmpD = (double)refSize / this.m_AppSettings.mMasuCnt;
-			refSize = (int)Math.Ceiling(tmpD);
-			refSize *= this.m_AppSettings.mMasuCnt;
-
-			this.tableLayoutPanel1.Top = startX;
-			this.tableLayoutPanel1.Left = ( ( formSize.Width + ( startY << 1 ) ) - refSize ) >> 1;
-			tblSize.Height = refSize;
-			tblSize.Width = refSize;
+			int margin = 45;
+			int contentWidth = Math.Max(0, this.ClientSize.Width - margin * 2);
+			// *** 画面が低くてもボタンが隠れないように、下から順に置く *** //
+			int bottom = this.ClientSize.Height - 12;
+			this.tableLayoutPanel2.Width = contentWidth;
+			this.tableLayoutPanel2.Left = margin;
+			this.tableLayoutPanel2.Top = bottom - this.tableLayoutPanel2.Height;
+			bottom = this.tableLayoutPanel2.Top - 4;
+			this.movesTextBox.Width = contentWidth;
+			this.movesTextBox.Left = margin;
+			this.movesTextBox.Height = this.movesTextBox.PreferredHeight;
+			this.movesTextBox.Top = bottom - this.movesTextBox.Height;
+			bottom = this.movesTextBox.Top - 4;
+			this.label2.Width = contentWidth;
+			this.label2.Left = margin;
+			this.label2.Top = bottom - this.label2.Height;
+			bottom = this.label2.Top - 4;
+			this.label1.Width = contentWidth;
+			this.label1.Left = margin;
+			this.label1.Top = bottom - this.label1.Height;
+			bottom = this.label1.Top - 12;
+			int refSize = Math.Min(contentWidth, bottom - margin);
+			if (refSize < 0) refSize = 0;
+			refSize = (int)Math.Floor((double)refSize / this.m_AppSettings.mMasuCnt) * this.m_AppSettings.mMasuCnt;
+			this.tableLayoutPanel1.Top = margin;
+			this.tableLayoutPanel1.Left = (this.ClientSize.Width - refSize) / 2;
 			this.tableLayoutPanel1.Height = refSize;
 			this.tableLayoutPanel1.Width = refSize;
-
+			Size tblSize = this.tableLayoutPanel1.Size;
 			Size curSize = tblSize;
 			float cellSizeAll = (float)curSize.Height;
 			if (curSize.Width < cellSizeAll) cellSizeAll = (float)curSize.Width;
@@ -300,8 +496,29 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		public void DrawSingleLocal(int y, int x, int sts, int bk, string text)
 		{
+			if (y < 0 || x < 0 || y >= ReversiConst.DEF_MASU_CNT_MAX_VAL || x >= ReversiConst.DEF_MASU_CNT_MAX_VAL) return;
+			this.drawSts[y, x] = sts;
+			this.drawBk[y, x] = bk;
+			this.drawText[y, x] = text;
+			this.DrawSingleRaw(y, x, sts, bk, text);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			コマ描画本体
+		///	@fn				void DrawSingleRaw(int y, int x, int sts, int bk, string text)
+		///	@param[in]		int y			Y座標
+		///	@param[in]		int x			X座標
+		///	@param[in]		int sts		ステータス
+		///	@param[in]		int bk			背景
+		///	@param[in]		string text	テキスト
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void DrawSingleRaw(int y, int x, int sts, int bk, string text)
+		{
 			PictureBox curPict = (PictureBox) this.tableLayoutPanel1.GetControlFromPosition(x,y);
-			if(curPict != null)
+			// *** 最小化すると大きさが 0 になる *** //
+			if(curPict != null && curPict.Width > 0 && curPict.Height > 0)
 			{
 				// 描画先とするImageオブジェクトを作成する
 				Bitmap canvas = new Bitmap(curPict.Width, curPict.Height);
@@ -373,6 +590,14 @@ namespace ReversiForm
 				g.DrawRectangle(curPen1, 0, 0, curPict.Width, curPict.Height);
 				// 先に描いた四角に内接する楕円を黒で描く
 				if(curBru2 != null) g.FillEllipse(curBru2, 2, 2, curPict.Width - 4, curPict.Height - 4);
+				if (y == this.lastMoveY && x == this.lastMoveX && sts != ReversiConst.REVERSI_STS_NONE)
+				{
+					int markSize = Math.Max(2, Math.Min(curPict.Width, curPict.Height) / 4);
+					int markX = (curPict.Width - markSize) / 2;
+					int markY = (curPict.Height - markSize) / 2;
+					using (SolidBrush markBrush = new SolidBrush(Color.DarkOrange)) g.FillEllipse(markBrush, markX, markY, markSize, markSize);
+					using (Pen markPen = new Pen(Color.White, 1F)) g.DrawEllipse(markPen, markX, markY, markSize, markSize);
+				}
 
 				if (text != null && text.Length != 0 && text != "0")
 				{
@@ -390,6 +615,10 @@ namespace ReversiForm
 					g.DrawString(text, fnt, curBru3, rect1, stringFormat);
 					//リソースを解放する
 					fnt.Dispose();
+				}
+				if (this.keyboardCursor.visible && y == this.keyboardCursor.y && x == this.keyboardCursor.x)
+				{
+					using (Pen cursorPen = new Pen(Color.Orange, 3F)) g.DrawRectangle(cursorPen, 2, 2, curPict.Width - 5, curPict.Height - 5);
 				}
 				// リソースを解放する
 				g.Dispose();
@@ -468,10 +697,40 @@ namespace ReversiForm
 		{
 			TableLayoutPanelCellPosition pos = this.tableLayoutPanel1.GetCellPosition((Control)sender);
 
-			Console.WriteLine("click y=" + pos.Row + " x=" + pos.Column);
+			this.HideKeyboardCursor();
+			this.PlaySquare(pos.Row, pos.Column);
+		}
 
-			Task newTask = new Task( () => { this.m_ReversiPlay.reversiPlay(pos.Row, pos.Column); } );
+		/// @brief 指定したマスをクリックと同じ処理で打ちます。
+		/// @fn void PlaySquare(int y, int x)
+		private void PlaySquare(int y, int x)
+		{
+			Console.WriteLine("click y=" + y + " x=" + x);
+			Task newTask = new Task(() => { this.m_ReversiPlay.reversiPlay(y, x); });
 			newTask.Start();
+		}
+
+		/// @brief カーソル位置を移動して描画します。
+		/// @fn void MoveKeyboardCursor(int dy, int dx)
+		private void MoveKeyboardCursor(int dy, int dx)
+		{
+			int oldY = this.keyboardCursor.y;
+			int oldX = this.keyboardCursor.x;
+			bool wasVisible = this.keyboardCursor.visible;
+			this.keyboardCursor.move(dy, dx, this.m_AppSettings.mMasuCnt);
+			if (wasVisible) this.DrawSingleRaw(oldY, oldX, this.drawSts[oldY, oldX], this.drawBk[oldY, oldX], this.drawText[oldY, oldX]);
+			this.DrawSingleRaw(this.keyboardCursor.y, this.keyboardCursor.x, this.drawSts[this.keyboardCursor.y, this.keyboardCursor.x], this.drawBk[this.keyboardCursor.y, this.keyboardCursor.x], this.drawText[this.keyboardCursor.y, this.keyboardCursor.x]);
+		}
+
+		/// @brief キーボードカーソルを隠して再描画します。
+		/// @fn void HideKeyboardCursor()
+		private void HideKeyboardCursor()
+		{
+			if (!this.keyboardCursor.visible) return;
+			int y = this.keyboardCursor.y;
+			int x = this.keyboardCursor.x;
+			this.keyboardCursor.hide();
+			this.DrawSingleRaw(y, x, this.drawSts[y, x], this.drawBk[y, x], this.drawText[y, x]);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -503,21 +762,25 @@ namespace ReversiForm
 		////////////////////////////////////////////////////////////////////////////////
 		private void button2_Click(object sender, EventArgs e)
 		{
+			this.HideKeyboardCursor();
 			System.IO.Directory.CreateDirectory(System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm");
 			string setPath = System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm\\" + "AppSetting.xml";
 
-			SettingForm form = new SettingForm(this.m_AppSettings);
+			SettingForm form = new SettingForm(this.m_AppSettings.Clone());
 			// *** オーナーウィンドウにthisを指定する *** //
 			form.ShowDialog(this);
 
 			this.m_AppSettings = form.mSetting;
+			this.applyTheme();
 			SaveSettingXml(setPath,ref this.m_AppSettings);
 
 			// *** フォームが必要なくなったところで、Disposeを呼び出す *** //
 			form.Dispose();
-			this.m_ReversiPlay.mSetting = this.m_AppSettings;
+			// *** ルールが変わらなければ、対局を続ける *** //
+			this.m_ReversiPlay.mNextSetting = this.m_AppSettings;
+			this.UpdateWindowTitle();
 			this.appInit();
-			Task newTask = new Task( () => { this.m_ReversiPlay.reset(); } );
+			Task newTask = new Task(() => { this.m_ReversiPlay.applyNextSetting(); });
 			newTask.Start();
 		}
 
@@ -577,6 +840,65 @@ namespace ReversiForm
 				Task newTask = new Task( () => { this.m_ReversiPlay.drawUpdateForcibly(this.m_AppSettings.mAssist); } );
 				newTask.Start();
 			}
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			棋譜表示
+		///	@fn				void MovesMsg(string text, bool canUndo)
+		///	@param[in]		string text	棋譜
+		///	@param[in]		bool canUndo	待ったできるか
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void MovesMsg(string text, bool canUndo)
+		{
+			this.SaveGame();
+			Invoke(new MovesDelegate(this.MovesMsgLocal), text, canUndo);
+		}
+
+		private void MovesMsgLocal(string text, bool canUndo)
+		{
+			this.movesTextBox.Text = text;
+			this.movesTextBox.SelectionStart = this.movesTextBox.TextLength;
+			this.movesTextBox.ScrollToCaret();
+			this.undoButton.Enabled = canUndo;
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			最後に置いたコマの印の表示
+		///	@fn				void LastMoveMsg(int y, int x)
+		///	@param[in]		int y			Y座標 -1 : 無し
+		///	@param[in]		int x			X座標 -1 : 無し
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void LastMoveMsg(int y, int x)
+		{
+			Invoke(new LastMoveDelegate(this.LastMoveMsgLocal), y, x);
+		}
+
+		private void LastMoveMsgLocal(int y, int x)
+		{
+			int oldY = this.lastMoveY;
+			int oldX = this.lastMoveX;
+			this.lastMoveY = y;
+			this.lastMoveX = x;
+			if (oldY >= 0 && oldX >= 0) this.DrawSingleRaw(oldY, oldX, this.drawSts[oldY, oldX], this.drawBk[oldY, oldX], this.drawText[oldY, oldX]);
+			if (y >= 0 && x >= 0) this.DrawSingleRaw(y, x, this.drawSts[y, x], this.drawBk[y, x], this.drawText[y, x]);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			待ったボタンクリック
+		///	@fn				void undoButton_Click(object sender, EventArgs e)
+		///	@param[in]		object sender
+		///	@param[in]		EventArgs e
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void undoButton_Click(object sender, EventArgs e)
+		{
+			Task newTask = new Task(() => { this.m_ReversiPlay.undo(); });
+			newTask.Start();
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
