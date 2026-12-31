@@ -11,4 +11,4 @@ Run `bash .claude/skills/coverage-gate/scripts/coverage-gate.sh [base-ref]` (def
 
 Changed lines include committed, staged, unstaged, and untracked changes relative to the merge base. Coverage comes from the report produced by `scripts/test.sh`.
 
-The required CI jobs are `Hook Tests`, `Lint`, and `Tests`.
+The required CI jobs are `Hook Tests`, `Lint`, `Tests`, and `Windows App`.

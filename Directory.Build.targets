@@ -1,0 +1,6 @@
+<Project>
+  <!-- scripts/build-app.ps1 asks for this package, because the Windows runners have no 4.6.1 targeting pack. -->
+  <ItemGroup Condition="'$(UseReferenceAssembliesPackage)' == 'true' and '$(TargetFrameworkIdentifier)' == '.NETFramework'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

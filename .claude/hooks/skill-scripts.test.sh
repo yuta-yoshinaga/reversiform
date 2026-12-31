@@ -54,14 +54,14 @@ sed -i '/Ns.Sample/d' "$TMP/failure-output"
 FAILURE_OUTPUT="$TMP/failure-output" MUTATED_FILE="$file" MUTATION_MAX_FAILURES=3 bash "$ROOT/.claude/skills/mutation-proof/scripts/mutate.sh" "$file" old new -- "$TMP/emit-failures" >"$TMP/out" 2>&1
 ! grep -q 'WARNING:' "$TMP/out"
 
-# The merge gate uses only the three configured required jobs.
+# The merge gate uses only the four configured required jobs.
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
   *headRefOid*) echo "${HEAD:-abc}" ;;
   *checks*)
-    default='[{"bucket":"pass","name":"Hook Tests"},{"bucket":"pass","name":"Lint"},{"bucket":"pass","name":"Tests"}]'
+    default='[{"bucket":"pass","name":"Hook Tests"},{"bucket":"pass","name":"Lint"},{"bucket":"pass","name":"Tests"},{"bucket":"pass","name":"Windows App"}]'
     printf '%s\n' "${CHECKS:-$default}"
     ;;
   *comments*) echo 0 ;;
@@ -76,9 +76,9 @@ run 'merge gate all pass' 0 bash "$ROOT/.claude/skills/land-pr/scripts/merge-gat
 run 'merge gate wrong head' 1 env HEAD=wrong bash "$ROOT/.claude/skills/land-pr/scripts/merge-gate.sh" 1 abc
 run 'merge gate missing required job' 1 env CHECKS='[{"bucket":"pass","name":"Hook Tests"}]' bash "$ROOT/.claude/skills/land-pr/scripts/merge-gate.sh" 1 abc
 
-pass_three='[{"bucket":"pass","name":"Hook Tests"},{"bucket":"pass","name":"Lint"},{"bucket":"pass","name":"Tests"}'
-pending_checks="$pass_three,{\"bucket\":\"pending\",\"name\":\"Extra Check\"}]"
-fail_checks="$pass_three,{\"bucket\":\"fail\",\"name\":\"Extra Check\"}]"
+pass_all='[{"bucket":"pass","name":"Hook Tests"},{"bucket":"pass","name":"Lint"},{"bucket":"pass","name":"Tests"},{"bucket":"pass","name":"Windows App"}'
+pending_checks="$pass_all,{\"bucket\":\"pending\",\"name\":\"Extra Check\"}]"
+fail_checks="$pass_all,{\"bucket\":\"fail\",\"name\":\"Extra Check\"}]"
 run 'merge gate pending extra check' 1 env CHECKS="$pending_checks" bash "$ROOT/.claude/skills/land-pr/scripts/merge-gate.sh" 1 abc
 grep -q '1 check(s) pending -- wait for them to finish' "$TMP/out"
 run 'merge gate failing extra check' 1 env CHECKS="$fail_checks" bash "$ROOT/.claude/skills/land-pr/scripts/merge-gate.sh" 1 abc
