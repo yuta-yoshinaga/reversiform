@@ -18,6 +18,35 @@
   "vulnerabilityAlerts": {
     "enabled": false
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track the Doxygen release tag",
+      "managerFilePatterns": [
+        "/^\\.github\\/workflows\\/api-docs\\.yml$/"
+      ],
+      "matchStrings": [
+        "DOXYGEN_TAG:\\s*(?<currentValue>Release_\\d+_\\d+_\\d+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "doxygen/doxygen",
+      "versioningTemplate": "regex:^Release_(?<major>\\d+)_(?<minor>\\d+)_(?<patch>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Track the .NET SDK version",
+      "managerFilePatterns": [
+        "/^scripts\\/dotnet\\.sh$/",
+        "/^ReversiForm\\.Tests\\/ReversiForm\\.Tests\\.csproj$/"
+      ],
+      "matchStrings": [
+        "sdk_version=(?<currentValue>\\d+\\.\\d+)",
+        "<TargetFramework>net(?<currentValue>\\d+\\.\\d+)</TargetFramework>"
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "mcr.microsoft.com/dotnet/sdk"
+    }
+  ],
   "packageRules": [
     {
       "description": "Small updates arrive as one PR",
@@ -30,6 +59,27 @@
       ],
       "groupName": "non-major updates",
       "groupSlug": "non-major"
+    },
+    {
+      "description": "Use only even .NET SDK majors, which are long-term versions",
+      "matchDepNames": [
+        "mcr.microsoft.com/dotnet/sdk"
+      ],
+      "groupName": ".NET SDK",
+      "groupSlug": "dotnet-sdk",
+      "allowedVersions": "/^(?:[2468]|[1-9][0-9]*[02468])\\.0$/",
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Update the Doxygen release",
+      "matchDepNames": [
+        "doxygen/doxygen"
+      ],
+      "groupName": "Doxygen",
+      "groupSlug": "doxygen",
+      "prBodyNotes": [
+        "Update DOXYGEN_SHA256 in .github/workflows/api-docs.yml by hand; otherwise Build API Docs fails."
+      ]
     },
     {
       "description": "This workflow runs only on a push to master, so no PR check tries it",

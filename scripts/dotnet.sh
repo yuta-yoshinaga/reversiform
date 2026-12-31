@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
+sdk_version=10.0
 host_dotnet=$(command -v dotnet 2>/dev/null || true)
-if [[ -n $host_dotnet ]] && "$host_dotnet" --list-sdks 2>/dev/null | grep -Eq '^10\.0\.'; then
+if [[ -n $host_dotnet ]] && "$host_dotnet" --list-sdks 2>/dev/null | grep -Eq "^${sdk_version//./\\.}\\."; then
   exec "$host_dotnet" "$@"
 fi
 if ! command -v docker >/dev/null 2>&1; then
   if [[ -n $host_dotnet ]]; then
-    echo 'dotnet.sh: host dotnet does not have a 10.0 SDK, and docker is unavailable' >&2
+    echo "dotnet.sh: host dotnet does not have a ${sdk_version} SDK, and docker is unavailable" >&2
   else
     echo 'dotnet.sh: dotnet and docker are both unavailable' >&2
   fi
@@ -20,7 +21,7 @@ if ! mkdir -p "$cache"; then
   echo "dotnet.sh: cannot create NuGet cache: $cache" >&2
   exit 1
 fi
-image=${REVERSIFORM_DOTNET_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0}
+image=${REVERSIFORM_DOTNET_IMAGE:-mcr.microsoft.com/dotnet/sdk:$sdk_version}
 uid=$(id -u)
 gid=$(id -g)
 workdir=$repo

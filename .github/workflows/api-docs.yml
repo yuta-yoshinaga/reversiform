@@ -25,14 +25,16 @@ jobs:
           sudo apt-get install -y --no-install-recommends graphviz fonts-dejavu-core
       - name: Install Doxygen
         env:
-          DOXYGEN_VERSION: 1.18.0
+          DOXYGEN_TAG: Release_1_18_0
           DOXYGEN_SHA256: 14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90
         run: |
-          archive="$RUNNER_TEMP/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
-          curl -fsSL --retry 3 "https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz" -o "$archive"
+          doxygen_version=${DOXYGEN_TAG#Release_}
+          doxygen_version=${doxygen_version//_/.}
+          archive="$RUNNER_TEMP/doxygen-${doxygen_version}.linux.bin.tar.gz"
+          curl -fsSL --retry 3 "https://github.com/doxygen/doxygen/releases/download/${DOXYGEN_TAG}/doxygen-${doxygen_version}.linux.bin.tar.gz" -o "$archive"
           echo "$DOXYGEN_SHA256  $archive" | sha256sum -c -
           tar -xzf "$archive" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/doxygen-${DOXYGEN_VERSION}/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/doxygen-${doxygen_version}/bin" >> "$GITHUB_PATH"
       - name: Generate API Docs
         working-directory: Doxygen
         run: |
