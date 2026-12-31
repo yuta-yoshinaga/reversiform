@@ -8,7 +8,7 @@ if [[ $mode != quick && $mode != full ]]; then
   exit 2
 fi
 
-tmp=$(mktemp -d)
+tmp=$(mktemp -d) || { echo 'receipt check: cannot create a temporary directory' >&2; exit 1; }
 trap 'rm -rf "$tmp"' EXIT
 
 run() {
@@ -16,9 +16,7 @@ run() {
   shift
   (cd "$root" && "$@") >"$tmp/$name.out" 2>&1
   local rc=$?
-  if ((rc)); then
-    printf '%s\n' "$rc" >"$tmp/$name.rc"
-  fi
+  printf '%s\n' "$rc" >"$tmp/$name.rc"
 }
 
 run hooks bash scripts/hooks-test.sh &
@@ -31,10 +29,15 @@ fi
 wait "$hooks_pid"
 
 failed=0
-for name in lint test coverage hooks; do
-  [[ -f $tmp/$name.rc ]] || continue
+names=(lint hooks)
+if [[ $mode == full ]]; then names=(lint test coverage hooks); fi
+for name in "${names[@]}"; do
+  # A check without a recorded result did not run to its end.
+  rc=$(cat "$tmp/$name.rc" 2>/dev/null)
+  [[ $rc != 0 ]] || continue
   failed=1
-  printf 'FAILED %s (exit %s)\n' "$name" "$(cat "$tmp/$name.rc")"
+  printf 'FAILED %s (exit %s)\n' "$name" "${rc:-unknown}"
+  [[ -f $tmp/$name.out ]] || continue
   python3 -I - "$tmp/$name.out" <<'PY'
 import pathlib
 import re
