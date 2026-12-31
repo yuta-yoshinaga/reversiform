@@ -275,7 +275,7 @@ namespace ReversiForm
 		/// @fn void UpdateWindowTitle()
 		private void UpdateWindowTitle()
 		{
-			string[] names = { "弱い", "普通", "強い" };
+			string[] names = { "弱い", "普通", "強い", "やや強い" };
 			int type = this.m_AppSettings.mType;
 			string title = "Reversi";
 			if (this.m_AppSettings.mMode == ReversiConst.DEF_MODE_ONE && type >= 0 && type < names.Length)

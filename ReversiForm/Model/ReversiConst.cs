@@ -36,6 +36,7 @@ namespace ReversiForm
 		public const int DEF_TYPE_EASY = 0;								//!< CPU 弱い
 		public const int DEF_TYPE_NOR = 1;								//!< CPU 普通
 		public const int DEF_TYPE_HARD = 2;								//!< CPU 強い
+		public const int DEF_TYPE_FAIR = 3;								//!< CPU やや強い
 
 		public const int DEF_COLOR_BLACK = 0;							//!< コマ色 黒
 		public const int DEF_COLOR_WHITE = 1;							//!< コマ色 白

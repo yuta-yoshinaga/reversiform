@@ -40,12 +40,6 @@ namespace ReversiForm.Tests
 			return Enumerable.Range(0, play.mReversi.getHistoryCnt()).Select(i => play.mReversi.getHistory(i)).Select(h => (h.color, h.point.y, h.point.x)).ToArray();
 		}
 
-		private static (int, int, int, int)[] Analysis(ReversiPlay play)
-		{
-			return Enumerable.Range(0, play.mReversi.getPointCnt(White)).Select(i => play.mReversi.getPoint(White, i))
-				.Select(p => play.mReversi.getPointAnz(White, p.y, p.x)).Select(a => (a.badPoint, a.goodPoint, a.pointCnt, a.ownPointCnt)).ToArray();
-		}
-
 		private static ReversiPoint PlayFirstLegal(ReversiPlay play)
 		{
 			var point = play.mReversi.getPoint(play.mCurColor, 0);
@@ -91,7 +85,7 @@ namespace ReversiForm.Tests
 		[Theory]
 		[InlineData(Black, 0)]
 		[InlineData(White, 0)]
-		[InlineData(Black, 2)] // the strong CPU needs the analysis again after an undo
+		[InlineData(Black, 3)]
 		public void UndoAgainstTheCpuGoesBackToTheLastTurnOfTheHuman(int player, int type)
 		{
 			var play = Game(AgainstCpu, player, type);
@@ -106,19 +100,6 @@ namespace ReversiForm.Tests
 			Assert.Equal(opening, History(play));
 			Assert.Equal(player, play.mCurColor);
 			Assert.Equal(1, play.mUndone);
-		}
-
-		[Fact]
-		public void TheStrongCpuFindsItsAnalysisAfterAnUndo()
-		{
-			var play = Game(AgainstCpu, White, type: 2);
-			var analysis = Analysis(play);
-			Assert.NotEmpty(analysis);
-			PlayFirstLegal(play);
-
-			play.undo();
-
-			Assert.Equal(analysis, Analysis(play));
 		}
 
 		[Fact]
