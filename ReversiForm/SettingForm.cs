@@ -39,6 +39,10 @@ namespace ReversiForm
 		private RadioButton _radioButtonTypeFair;				//!< やや強いCPUの選択肢
 		private GroupBox themeGroupBox;							//!< テーマ選択グループ
 		private ComboBox themeComboBox;							//!< テーマ選択
+		private ReversiUpdater updater;					//!< 更新処理
+		private GroupBox groupBoxUpdate;				//!< 更新設定グループ
+		private CheckBox checkBoxUpdateAuto;		//!< 起動時の更新確認
+		private Button buttonUpdateCheck;			//!< 即時更新確認ボタン
 		#endregion
 
 		#region プロパティ
@@ -58,13 +62,40 @@ namespace ReversiForm
 		///	@date			2017.10.20
 		///
 		////////////////////////////////////////////////////////////////////////////////
-		public SettingForm(ReversiSetting mSetting)
+		public SettingForm(ReversiSetting mSetting, ReversiUpdater updater = null)
 		{
 			InitializeComponent();
 			this.configureTypeControls();
 			this.mSetting = mSetting;
+			this.updater = updater;
 			this.configureThemeControls();
+			this.configureUpdateControls();
 			this.reflectSettingForm();
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			更新設定の選択肢を配置します
+		///	@fn				void configureUpdateControls()
+		///	@return			ありません
+		////////////////////////////////////////////////////////////////////////////////
+		private void configureUpdateControls()
+		{
+			this.groupBoxUpdate = new GroupBox { Name = "groupBoxUpdate", Text = "更新", Location = new Point(this.labelBorderColor.Right + 12, this.labelBorderColor.Top - 4), Size = new Size(Math.Max(150, this.groupBoxPlayer.Right - (this.labelBorderColor.Right + 12)), 72) };
+			this.checkBoxUpdateAuto = new CheckBox { Name = "checkBoxUpdateAuto", Text = "起動時に確認する", AutoSize = true, Location = new Point(10, 16) };
+			this.buttonUpdateCheck = new Button { Name = "buttonUpdateCheck", Text = "今すぐ確認", Location = new Point(10, 39), Size = new Size(116, 25) };
+			this.buttonUpdateCheck.Click += async (sender, e) =>
+			{
+				if (this.updater == null) return;
+				this.buttonUpdateCheck.Enabled = false;
+				try { await this.updater.checkAsync(true); }
+				finally { if (!this.IsDisposed) this.buttonUpdateCheck.Enabled = true; }
+			};
+			this.groupBoxUpdate.Controls.Add(this.checkBoxUpdateAuto);
+			this.groupBoxUpdate.Controls.Add(this.buttonUpdateCheck);
+			this.Controls.Add(this.groupBoxUpdate);
+			this.ClientSize = new Size(Math.Max(this.ClientSize.Width, this.groupBoxUpdate.Right + 12), this.ClientSize.Height);
+			this.groupBoxUpdate.Enabled = this.updater != null;
+			this.checkBoxUpdateAuto.Checked = this.updater == null || this.updater.getAuto();
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -471,6 +502,7 @@ namespace ReversiForm
 		private void buttonDefault_Click(object sender, EventArgs e)
 		{
 			mSetting.reset();
+			this.checkBoxUpdateAuto.Checked = true;
 			this.reflectSettingForm();
 		}
 
@@ -487,6 +519,7 @@ namespace ReversiForm
 		private void buttonSave_Click(object sender, EventArgs e)
 		{
 			this.loadSettingForm();
+			if (this.updater != null) this.updater.setAuto(this.checkBoxUpdateAuto.Checked);
 			this.DialogResult = DialogResult.OK;
 			this.Close();
 		}
