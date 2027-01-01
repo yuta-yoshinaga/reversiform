@@ -60,7 +60,7 @@ Coverage checks changed lines in `ReversiForm/Model/**/*.cs`, requiring 80% per 
 
 ## Shared hooks
 
-Files listed in `.claude/hooks/shared-hooks.manifest` are exact copies from go_trumpcards. Change shared files in go_trumpcards and import them with `scripts/shared-hooks.sh sync <SHA>`. `csharp-build-guard.sh` is specific to this repository.
+Files listed in `.claude/hooks/shared-hooks.manifest` are exact copies from repo-standards. Change shared files in repo-standards and import them with `scripts/shared-hooks.sh sync <SHA>`. `csharp-build-guard.sh` is specific to this repository.
 
 ## Commit message format
 
