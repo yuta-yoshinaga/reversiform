@@ -23,7 +23,7 @@ for manager in config['customManagers']:
 sdk = found.pop(('docker', 'mcr.microsoft.com/dotnet/sdk'))
 assert sorted(name for name, _ in sdk) == ['ReversiForm.Tests/ReversiForm.Tests.csproj', 'ReversiForm/ReversiForm.csproj', 'global.json', 'scripts/dotnet.sh'], sdk
 assert len({value for _, value in sdk}) == 1 and re.fullmatch(r'\d+\.0', sdk[0][1]), sdk
-(name, tag), = found.pop(('github-releases', 'doxygen/doxygen'))
+(name, tag), = found.pop(('custom.doxygen', 'doxygen/doxygen'))
 assert name == '.github/workflows/api-docs.yml' and re.fullmatch(r'Release_\d+_\d+_\d+', tag), (name, tag)
 assert not found, found
 # A new version changes one value in each file, so no second spelling may be left behind.
@@ -46,7 +46,7 @@ assert sdk_rule['minimumReleaseAge'] is None
 small = next(r['groupSlug'] for r in rules if r.get('groupSlug') == 'non-major')
 for r in (sdk_rule, doxygen_rule):
     assert r['groupSlug'] != small and rules.index(r) > next(i for i, x in enumerate(rules) if x.get('groupSlug') == small), 'a later rule wins'
-assert 'DOXYGEN_SHA256' in ' '.join(doxygen_rule['prBodyNotes']), 'the pull request must say what is left to do'
+assert any('<currentDigest>' in p for m in config['customManagers'] for p in m['matchStrings']), 'the hash changes with the release'
 assert '"automerge": true' not in json.dumps(config), 'merges need the user'
 PY
 echo 'renovate: ok'

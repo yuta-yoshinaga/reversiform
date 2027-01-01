@@ -8,17 +8,25 @@
     "develop"
   ],
   "automerge": false,
+  "customDatasources": {
+    "doxygen": {
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/doxygen/doxygen/releases",
+      "transformTemplates": [
+        "{\"sourceUrl\": \"https://github.com/doxygen/doxygen\", \"releases\": [$[draft = false and prerelease = false].{\"version\": tag_name, \"releaseTimestamp\": published_at, \"digest\": assets[name ~> /^doxygen-[0-9.]+\\.linux\\.bin\\.tar\\.gz$/ and $type(digest) = \"string\"].$substringAfter(digest, \"sha256:\")}[$exists(digest)]]}"
+      ]
+    }
+  },
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Track the Doxygen release tag",
+      "description": "Track the Doxygen release tag and the hash of its Linux archive",
       "managerFilePatterns": [
         "/^\\.github\\/workflows\\/api-docs\\.yml$/"
       ],
       "matchStrings": [
-        "DOXYGEN_TAG:\\s*(?<currentValue>Release_\\d+_\\d+_\\d+)"
+        "DOXYGEN_TAG:\\s*(?<currentValue>Release_\\d+_\\d+_\\d+)\\s+DOXYGEN_SHA256:\\s*(?<currentDigest>[a-f0-9]{64})"
       ],
-      "datasourceTemplate": "github-releases",
+      "datasourceTemplate": "custom.doxygen",
       "depNameTemplate": "doxygen/doxygen",
       "versioningTemplate": "regex:^Release_(?<major>\\d+)_(?<minor>\\d+)_(?<patch>\\d+)$"
     },
@@ -77,10 +85,7 @@
         "doxygen/doxygen"
       ],
       "groupName": "Doxygen",
-      "groupSlug": "doxygen",
-      "prBodyNotes": [
-        "Update DOXYGEN_SHA256 in .github/workflows/api-docs.yml by hand; otherwise Build API Docs fails."
-      ]
+      "groupSlug": "doxygen"
     },
     {
       "description": "This workflow runs only on a push to master, so no PR check tries it",
