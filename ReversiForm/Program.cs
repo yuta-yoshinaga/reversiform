@@ -27,7 +27,17 @@ namespace ReversiForm
         static void Main()
         {
             ConfigureLook();
-            Application.Run(new Reversi());
+            Reversi form = new Reversi();
+            form.mUpdater = UpdateHost.Create(form);
+            // Starting it inside Reversi would also connect tools and try-forms.ps1 to GitHub.
+            bool started = false;
+            form.Shown += async (sender, e) =>
+            {
+                if (started) return;
+                started = true;
+                await form.mUpdater.startAsync();
+            };
+            Application.Run(form);
         }
     }
 }

@@ -12,6 +12,7 @@ $formType = $app.GetType('ReversiForm.Reversi', $true)
 $private = [Reflection.BindingFlags]'Instance,NonPublic,Public'
 $data = Join-Path $env:ProgramData 'Y.Y Magic\ReversiForm'
 if (Test-Path $data) { Get-ChildItem $data -Filter *.xml | Remove-Item }
+if (Test-Path (Join-Path $data 'Update.json')) { Remove-Item (Join-Path $data 'Update.json') -Force }
 New-Item $OutDir -ItemType Directory -Force | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 
@@ -130,7 +131,37 @@ $formType.GetMethod('PlaySquare', $private).Invoke($form, @($point.y, $point.x))
 Wait-Until { (Get-Field $form 'movesTextBox').Text.Split(' ').Count -ge 3 -and (Test-Idle $form) } 'the answer of the strong CPU'
 "the strong CPU answered in $($watch.ElapsedMilliseconds) ms"
 
-$settings = [Activator]::CreateInstance($app.GetType('ReversiForm.SettingForm', $true), @($setting.Clone()))
+$updater = $app.GetType('ReversiForm.UpdateHost', $true).GetMethod('Create').Invoke($null, @($form))
+$settings = [Activator]::CreateInstance($app.GetType('ReversiForm.SettingForm', $true), @($setting.Clone(), $updater))
+$updateGroup = $settings.GetType().GetField('groupBoxUpdate', $private).GetValue($settings)
+$autoCheck = $settings.GetType().GetField('checkBoxUpdateAuto', $private).GetValue($settings)
+Assert ($updateGroup.Enabled -and $autoCheck.Checked) 'the update settings are enabled and checked with an updater'
+$autoCheck.Checked = $false
+$settings.GetType().GetMethod('buttonCancel_Click', $private).Invoke($settings, @($null, [EventArgs]::Empty))
+Assert ($updater.getAuto() -and -not (Test-Path (Join-Path $data 'Update.json'))) 'CANCEL does not save the update choice'
+$saveUpdater = $app.GetType('ReversiForm.UpdateHost', $true).GetMethod('Create').Invoke($null, @($form))
+$saveSettings = [Activator]::CreateInstance($app.GetType('ReversiForm.SettingForm', $true), @($setting.Clone(), $saveUpdater))
+$saveSettings.GetType().GetMethod('buttonDefault_Click', $private).Invoke($saveSettings, @($null, [EventArgs]::Empty))
+Assert ($saveSettings.GetType().GetField('checkBoxUpdateAuto', $private).GetValue($saveSettings).Checked) 'DEFAULT checks startup update'
+$saveSettings.GetType().GetField('checkBoxUpdateAuto', $private).GetValue($saveSettings).Checked = $false
+$saveSettings.GetType().GetMethod('buttonSave_Click', $private).Invoke($saveSettings, @($null, [EventArgs]::Empty))
+Assert (-not $saveUpdater.getAuto() -and [IO.File]::ReadAllText((Join-Path $data 'Update.json')).Contains('"auto":false')) 'SAVE stores the update choice'
+$cancelUpdater = $app.GetType('ReversiForm.UpdateHost', $true).GetMethod('Create').Invoke($null, @($form))
+$cancelSettings = [Activator]::CreateInstance($app.GetType('ReversiForm.SettingForm', $true), @($setting.Clone(), $cancelUpdater))
+$cancelSettings.GetType().GetField('checkBoxUpdateAuto', $private).GetValue($cancelSettings).Checked = $true
+$cancelSettings.GetType().GetMethod('buttonCancel_Click', $private).Invoke($cancelSettings, @($null, [EventArgs]::Empty))
+Assert (-not $cancelUpdater.getAuto()) 'CANCEL leaves the saved update choice unchanged'
+$none = [Activator]::CreateInstance($app.GetType('ReversiForm.SettingForm', $true), @($setting.Clone(), $null))
+Assert (-not $none.GetType().GetField('groupBoxUpdate', $private).GetValue($none).Enabled) 'the update settings are disabled without an updater'
+foreach ($control in $none.Controls) {
+  Assert ($control.Left -ge 0 -and $control.Top -ge 0 -and $control.Right -le $none.ClientSize.Width -and $control.Bottom -le $none.ClientSize.Height) "the $($control.Name) control fits in settings"
+  if ($control -ne $none.GetType().GetField('groupBoxUpdate', $private).GetValue($none)) {
+    $bounds = $none.GetType().GetField('groupBoxUpdate', $private).GetValue($none).Bounds
+    Assert (-not $bounds.IntersectsWith($control.Bounds)) "the update group does not overlap $($control.Name)"
+  }
+}
+$none.Dispose()
+$settings = [Activator]::CreateInstance($app.GetType('ReversiForm.SettingForm', $true), @($setting.Clone(), $null))
 $settings.Show()
 Save-Picture $settings 'setting'
 $strong = $settings.GetType().GetField('radioButtonType3', $private).GetValue($settings)
@@ -159,5 +190,6 @@ $wins = @(([xml][IO.File]::ReadAllText((Join-Path $data 'Record.xml'))).ReversiR
 Assert ([int]$wins -eq 5) "a result is not lost when the record is locked: $wins of 5 wins"
 foreach ($window in $first, $second) { $window.Close(); $window.Dispose() }
 Get-ChildItem $data -Filter *.xml | Remove-Item
+Remove-Item (Join-Path $data 'Update.json') -Force -ErrorAction SilentlyContinue
 'try-forms: ok'
 exit 0
