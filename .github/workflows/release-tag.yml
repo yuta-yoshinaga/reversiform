@@ -35,7 +35,7 @@ jobs:
     runs-on: windows-2025
     needs: version
     if: needs.version.outputs.new_tag != ''
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
     env:
@@ -44,17 +44,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the app
         shell: pwsh
-        run: ./scripts/build-app.ps1 -Version $env:VERSION
+        run: |
+          ./scripts/build-app.ps1 -Version 99.0.0 -OutDir artifacts/next/app
+          ./scripts/build-app.ps1 -Version $env:VERSION
       - name: Start the app
         shell: pwsh
         run: ./scripts/smoke-app.ps1 artifacts/app/ReversiForm.exe
       - name: Build the installer
         shell: pwsh
-        run: ./scripts/build-installer.ps1 -Version $env:VERSION
+        run: |
+          ./scripts/build-installer.ps1 -Version 99.0.0 -AppDir artifacts/next/app -OutDir artifacts/next/installer -CloseApps no
+          ./scripts/build-installer.ps1 -Version $env:VERSION
       - name: Test the installer
-        timeout-minutes: 8
+        timeout-minutes: 12
         shell: pwsh
-        run: ./scripts/test-installer.ps1 -Installer "artifacts/installer/ReversiForm-Setup-$env:VERSION.exe" -Version $env:VERSION -LogDir "${{ runner.temp }}/installer-logs"
+        run: ./scripts/test-installer.ps1 -Installer "artifacts/installer/ReversiForm-Setup-$env:VERSION.exe" -Version $env:VERSION -LogDir "${{ runner.temp }}/installer-logs" -NextInstaller artifacts/next/installer/ReversiForm-Setup-99.0.0.exe -NextVersion 99.0.0 -NextApp artifacts/next/app/ReversiForm.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: update-screen
+          path: artifacts/screen/update-failure.png
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

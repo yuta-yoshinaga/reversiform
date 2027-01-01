@@ -25,7 +25,7 @@ for name in ('Directory.Build.targets', 'tools/WinFormsBuildCheck', 'ReversiForm
     assert not (root / name).exists(), f'{name} belongs to .NET Framework'
 # Version 1 used the font of the system. .NET has another default, which makes the windows wider.
 program = (root / 'ReversiForm/Program.cs').read_text(encoding='utf-8-sig')
-order = [program.index(x) for x in ('SetHighDpiMode(HighDpiMode.DpiUnaware)', 'EnableVisualStyles()', 'SetCompatibleTextRenderingDefault(false)', 'SetDefaultFont(SystemFonts.DefaultFont)', 'Application.Run(new Reversi())')]
+order = [program.index(x) for x in ('SetHighDpiMode(HighDpiMode.DpiUnaware)', 'EnableVisualStyles()', 'SetCompatibleTextRenderingDefault(false)', 'SetDefaultFont(SystemFonts.DefaultFont)', 'Application.Run(form)')]
 assert order == sorted(order), order
 assert 'ApplicationConfiguration' not in program
 assert "GetMethod('ConfigureLook'" in (root / 'scripts/try-forms.ps1').read_text(), 'the pictures must show the look of the app'

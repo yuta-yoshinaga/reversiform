@@ -49,6 +49,7 @@ namespace ReversiForm
 
 		public ReversiSetting m_AppSettings;								//!< アプリ設定
 		public ReversiPlay m_ReversiPlay;									//!< リバーシ本体
+		public ReversiUpdater mUpdater;									//!< 更新処理
 		private static System.Timers.Timer aTimer;							//!< タイマー
 		private Size oldSize;												//!< リサイズ前のサイズ
 		private Button undoButton;											//!< 待ったボタン
@@ -86,6 +87,7 @@ namespace ReversiForm
 			this.tableLayoutPanel2.Controls.Add(this.undoButton, 1, 0);
 			this.tableLayoutPanel2.SetColumn(this.button2, 2);
 			this.movesTextBox = new TextBox();
+			this.movesTextBox.Name = "movesTextBox";
 			this.movesTextBox.ReadOnly = true;
 			this.movesTextBox.Multiline = false;
 			this.movesTextBox.TabStop = false;
@@ -202,7 +204,7 @@ namespace ReversiForm
 
 		/// @brief アプリデータファイルのパスを取得します。
 		/// @fn string GetDataPath(string name)
-		private string GetDataPath(string name)
+		internal string GetDataPath(string name)
 		{
 			return System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm\\" + name;
 		}
@@ -302,6 +304,19 @@ namespace ReversiForm
 				title += " - " + names[type] + " " + this.m_Record.getWin(type) + "勝 " + this.m_Record.getDraw(type) + "分 " + this.m_Record.getLose(type) + "敗";
 			}
 			this.Text = title;
+		}
+
+		/// @brief 更新のダウンロード状況をタイトルに表示します。
+		/// @fn void ShowUpdateProgress(double value)
+		public void ShowUpdateProgress(double value)
+		{
+			if (this.InvokeRequired)
+			{
+				this.BeginInvoke(new Action<double>(this.ShowUpdateProgress), value);
+				return;
+			}
+			if (value < 0) this.UpdateWindowTitle();
+			else this.Text = "Reversi - 更新をダウンロード中 " + (int)Math.Floor(value * 100) + "%";
 		}
 
 		/// @brief 設定テーマをウィンドウ部品に反映します。
@@ -793,7 +808,7 @@ namespace ReversiForm
 			System.IO.Directory.CreateDirectory(System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm");
 			string setPath = System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiForm\\" + "AppSetting.xml";
 
-			SettingForm form = new SettingForm(this.m_AppSettings.Clone());
+			SettingForm form = new SettingForm(this.m_AppSettings.Clone(), this.mUpdater);
 			// *** オーナーウィンドウにthisを指定する *** //
 			DialogResult result = form.ShowDialog(this);
 			if (result != DialogResult.OK)
