@@ -211,6 +211,28 @@ namespace ReversiForm.Tests
 			Assert.Contains("最新", Assert.Single(host.Told));
 		}
 
+		/// <summary>Runs everything at once, so a check ends before its caller has stored it.</summary>
+		private sealed class AtOnce : SynchronizationContext
+		{
+			public override void Post(SendOrPostCallback d, object state) => d(state);
+		}
+
+		[Fact]
+		public void ACheckThatEndsAtOnceDoesNotStopTheNextOne()
+		{
+			var host = new Host();
+			var updater = Create(host, new GitHub { Release = Reply("{}") });
+			var before = SynchronizationContext.Current;
+			SynchronizationContext.SetSynchronizationContext(new AtOnce());
+			try
+			{
+				Assert.True(updater.checkAsync(true).IsCompletedSuccessfully);
+				Assert.True(updater.checkAsync(true).IsCompletedSuccessfully);
+			}
+			finally { SynchronizationContext.SetSynchronizationContext(before); }
+			Assert.Equal(2, host.Told.Count);
+		}
+
 		[Fact]
 		public async Task AskingWorksWhileTheCheckAtTheStartIsOff()
 		{
