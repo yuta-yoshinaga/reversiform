@@ -49,13 +49,12 @@ Windows で遊べるリバーシです。C# と Windows Forms で作っていま
 
 | 場所 | 役割 |
 |---|---|
-| `ReversiForm/` | Windows Forms アプリケーション |
-| `ReversiForm/Model/` | リバーシの盤面、対局、CPU、設定などのモデル |
-| `ReversiForm.Tests/` | Model の xUnit 試験 |
-| `tools/UpdateTest/` | 更新の試験プログラム |
-| `ReversiForm/FormMain.cs` | 対局画面 |
-| `ReversiForm/SettingForm.cs` | 設定画面 |
-| `Doxygen/Doxyfile.doxy` | API ドキュメントの設定 |
+| `ReversiForm/Model/` | ルール、CPU、設定、戦績、更新の確認。画面には依存しない |
+| `ReversiForm/FormMain.cs` | 対局の画面 |
+| `ReversiForm/SettingForm.cs` | 設定の画面 |
+| `ReversiForm.Tests/` | `Model/` の試験 |
+| `tools/UpdateTest/` | Windows で本物のアプリを操作する試験 |
+| `installer/` | インストーラーの設定 |
 
 クラスの説明は [API ドキュメント](https://yuta-yoshinaga.github.io/reversiform/) で読めます。`develop` にマージするたびに更新されます。
 
@@ -82,8 +81,8 @@ Docker または .NET SDK 10 が必要です。
 
 | コマンド | 内容 |
 |---|---|
-| `bash scripts/lint.sh` | アプリと試験プロジェクトをビルド |
-| `bash scripts/test.sh` | Model の xUnit 試験を実行 |
+| `bash scripts/lint.sh` | アプリと試験のビルド。警告があれば失敗 |
+| `bash scripts/test.sh` | `Model/` の試験 |
 
 ほかのコマンドと開発の決まりは [CLAUDE.md](CLAUDE.md) にあります。変更は `develop` 向けの Pull Request で送ってください。
 
